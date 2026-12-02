@@ -17252,13 +17252,12 @@ function renderInvoice() {
     }
 
     // ★ 2026-12-02 정산서: 단위만 제품에 맞추고 나머지는 고정 문구
-    //   (실측/걸레받이 문구, [1BOX = …], 자재·BOX용 '완납 후 출고/운임비 착불' 없음)
+    //   (결제조건/실측/걸레받이 문구, [1BOX = …], 자재·BOX용 '완납 후 출고/운임비 착불' 없음)
     if (isFinal) {
         const unitLabel = allBox ? 'BOX' : (unit1 === 'PY' ? 'PY' : 'm²');
         if (remarksDiv) remarksDiv.innerHTML =
             `<div class="inv-remarks-title">REMARKS</div>
 단위 : 원/${unitLabel}<br>
-결제조건 : 계약금 50%, 중도금 30%(시공 일주일 전) 잔금 20%(시공 직후)<br>
 시공 : 본드-친환경 황토풀 사용 기준<br>
 원목마루는 천연 원목을 사용하여 나무가 가지고 있는 색상, 나뭇결, 옹이 등<br>
 자연 질감이 그대로 표현되므로,<br>
