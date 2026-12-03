@@ -18522,10 +18522,11 @@ function _ivRenderQuoteRow(q, flags, locationLabel) {
         : `<span style="font-size:10px;padding:2px 6px;border-radius:999px;background:#eee;color:#555;">${q.category || ''}</span>`;
     const displayTitle = _ivNoBreakPhone(q.fileName || q.companyName || '(파일명 미입력)');
     const wd = q._wd || _ivQuoteWorkDate(q);
-    const companyLine = _ivNoBreakPhone(q.companyName) + (wd.text ? ` · ${wd.material ? '배송' : '시공'} ${window._escHtml(wd.text)}` : '');
+    // 둘째 줄엔 고객 이름·전화번호를 표시하지 않는다(2026-12-03) — 시공/배송일부터 보여준다.
+    const companyLine = wd.text ? `${wd.material ? '배송' : '시공'} ${window._escHtml(wd.text)} · ` : '';
     const subtitle = locationLabel
-        ? `${companyLine} · ${q.authorName || ''} · <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> ${locationLabel} · ${stageStrip}`
-        : `${companyLine} · ${q.authorName || ''} · ${stageStrip}`;
+        ? `${companyLine}${q.authorName || ''} · <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> ${locationLabel} · ${stageStrip}`
+        : `${companyLine}${q.authorName || ''} · ${stageStrip}`;
     return `
       <div draggable="true" ondragstart="_ivTreeDragStart(event,'${q.id}')" style="border:1px solid #eee;border-radius:10px;padding:12px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:${q.completed ? '#f2f9f4' : '#fff'};cursor:grab;">
         <div style="cursor:pointer;flex:1;min-width:160px;" onclick="_ivBrowseOpenQuote('${q.id}')">
@@ -18534,7 +18535,7 @@ function _ivRenderQuoteRow(q, flags, locationLabel) {
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
           ${q.sharedWithDept ? '<span title="영업부 공유됨" style="font-size:11px;color:#1a7a45;font-weight:700;">공유중</span>' : ''}
-          <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:#555;cursor:${canManage ? 'pointer' : 'default'};" onclick="event.stopPropagation();">
+          <label title="계약금·중도금·정산금 모두 받은 현장" style="display:flex;align-items:center;gap:4px;font-size:11px;color:#555;cursor:${canManage ? 'pointer' : 'default'};" onclick="event.stopPropagation();">
             <input type="checkbox" ${q.completed ? 'checked' : ''} ${canManage ? '' : 'disabled'} onchange="_ivToggleCompleted('${q.id}', this.checked)"> 완료현장
           </label>
           ${canManage ? `<button type="button" class="secondary" style="font-size:11px;padding:4px 8px;" onclick="event.stopPropagation();_ivRenameQuote('${q.id}')">이름변경</button>` : ''}
