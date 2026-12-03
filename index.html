@@ -3135,9 +3135,14 @@ async function _scheduleGetLastSync(){
       return snap.docs.reduce((m, d) => Math.max(m, (d.data() || {}).createdAtMs || 0), 0) || null;
     } catch (e) { return null; }
   };
-  if (!out.scheduleAtMs) out.scheduleAtMs = await fromHistory('[시공일정] 엑셀 일괄 가져오기');
-  if (!out.forecastAtMs) out.forecastAtMs = await fromHistory('[시공예정상황] 엑셀 일괄 가져오기');
-  return { scheduleAtMs: out.scheduleAtMs || null, forecastAtMs: out.forecastAtMs || null };
+  // settings는 관리자만 쓸 수 있어 편집권한자가 올리면 시각 저장이 막힌다(2026-12-03).
+  // 그래서 수정기록의 가져오기 기록과 비교해 누가 올렸든 더 최근 시각을 표시한다.
+  const [schedH, foreH] = await Promise.all([
+    fromHistory('[시공일정] 엑셀 일괄 가져오기'),
+    fromHistory('[시공예정상황] 엑셀 일괄 가져오기')
+  ]);
+  const latest = (a, b) => Math.max(a || 0, b || 0) || null;
+  return { scheduleAtMs: latest(out.scheduleAtMs, schedH), forecastAtMs: latest(out.forecastAtMs, foreH) };
 }
 async function _scheduleGetHistory(){
   await window.fbEnsureAuth();
