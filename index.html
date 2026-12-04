@@ -4676,7 +4676,7 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
   const _save = () => { try { sessionStorage.setItem(ST_KEY, JSON.stringify(_st)); } catch(_) {} };
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const nz = s => String(s == null ? '' : s).replace(/\s+/g, '').toLowerCase();
+  const nz = s => window._normDongHo(String(s == null ? '' : s)).replace(/\s+/g, '').toLowerCase();
   const one = s => String(s == null ? '' : s).replace(/\r/g, '').split('\n').map(x => x.trim()).filter(Boolean).join('\n');
   const _isGuest = () => !!window._isGuest || !window._currentUser;
   const _isAdmin = () => { const u = window._currentUser; return !!(u && u.role === 'admin' && !window._isGuest); };
@@ -7437,7 +7437,7 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
   //   샘플 제공 목록(sampleList)·단가 안내(priceInfo)도 검색 대상이다(예전엔 빠져 있어서 "스모크 블랙"이 안 걸렸다).
   //   띄어쓰기는 무시하고 비교한다("스모크블랙"으로 찾아도 "스모크 블랙"이 걸리게).
   function _makeConsultMatcher(q) {
-    const norm = s => String(s || '').toLowerCase().replace(/\s+/g, '');
+    const norm = s => window._normDongHo(String(s || '').toLowerCase()).replace(/\s+/g, '');
     const ql = norm(q);
     const qDigits = /^[0-9\-\s]+$/.test(q) ? q.replace(/[^0-9]/g, '') : '';
     const usePhone = qDigits.length >= 4;
@@ -8064,10 +8064,11 @@ function csDateInputValue(val) {
       _consultsFilterDirty = true;
       const all = await ensureFullConsults();
       const phoneQ = qRaw.replace(/[^0-9]/g, '');
+      const qDh = window._normDongHo(q);
       const matched = all.filter(function(r) {
         return String(r.name || '').toLowerCase().includes(q) ||
           String(r.company || '').toLowerCase().includes(q) ||
-          String(r.address || '').toLowerCase().includes(q) ||
+          window._normDongHo(String(r.address || '').toLowerCase()).includes(qDh) ||
           (phoneQ && String(r.phoneDigits || r.phone || '').replace(/[^0-9]/g, '').includes(phoneQ));
       }).slice(0, 20);
 
@@ -13902,6 +13903,15 @@ window.FLOOR_PY_M2 = 3.24;
 //   Math.ceil하면 11박스가 됐다(A1507 기준 1~200박스 중 60건에서 1박스 초과). 백만분의 1 이하의 넘침은 오차로 본다.
 //   박스 수/면적 올림은 계산기·견적서 모두 이 함수를 쓴다.
 function ceilSafe(x) { return Math.ceil(x - 1e-6); }
+// ★ 검색용 동·호수 표기 통일(2026-12-04) — "110동 1302호", "110동1302호", "110-1302호"를 모두 "110-1302"로 바꾼다.
+//   검색어와 비교할 내용 양쪽에 똑같이 적용해서 어느 표기로 쳐도 서로 찾히게 한다(저장값은 그대로).
+//   숫자+동 → 숫자-, 숫자+호 → 숫자. 쇼룸상담·기존방문·견적서 저장소·시공내역 검색이 모두 이 함수 하나를 쓴다.
+window._normDongHo = function(s) {
+  return String(s == null ? '' : s)
+    .replace(/(\d)\s*동\s*-?\s*/g, '$1-')
+    .replace(/(\d)\s*호/g, '$1')
+    .replace(/-{2,}/g, '-');
+};
 // ★ 견적서 박스기준 헤베계산용 박스 수(2026-11-18). 수량을 '박스 수 × 박스당㎡'로 미리 계산해 소수점 둘째 자리로
 //   반올림해 넣으면(예: 3박스×2.166=6.498→6.50) 반올림 초과분 때문에 1박스가 더 올라가던 문제 — 입력 반올림
 //   단위(tolSqm, ㎡ 환산) 이내의 초과는 무시하고, 그보다 많이 넘친 경우만 올린다.
@@ -18755,12 +18765,13 @@ async function _ivRenderVaultBody() {
 async function _ivRenderSearchResults(body, flags, employees, kw) {
     const br = window._ivBrowse;
     const results = [];
+    const kwDh = window._normDongHo(kw); // 동·호수 표기 통일 비교(110동 1302호 = 110-1302)
     window._ivBrowseCache = {};
     for (const emp of employees) {
         const quotes = await _ivFetchQuotesFor(emp.id);
         quotes.forEach(q => {
             window._ivBrowseCache[q.id] = q;
-            if ((q.fileName || '').includes(kw) && (br.year === 'all' || q.year === br.year)) {
+            if (window._normDongHo(q.fileName || '').includes(kwDh) && (br.year === 'all' || q.year === br.year)) {
                 results.push(q);
             }
         });
