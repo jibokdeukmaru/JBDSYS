@@ -1977,7 +1977,7 @@ button { word-break:keep-all; }
     <textarea id="personalCalNoteText" style="flex:1;width:100%;min-height:240px;padding:12px;border:1px solid #ddd;border-radius:8px;font-size:14px;line-height:1.6;resize:vertical;box-sizing:border-box;" placeholder="이 날짜에 대한 메모를 입력하세요..."></textarea>
     <div style="display:flex;gap:8px;margin-top:12px;flex-shrink:0;">
       <button type="button" onclick="savePersonalCalNote()" style="flex:1;background:var(--brand);color:#fff;border:none;border-radius:8px;padding:10px 0;cursor:pointer;font-size:13px;font-weight:700;">저장</button>
-      <button type="button" onclick="deletePersonalCalNote()" style="flex:1;background:#fff;color:#c0392b;border:1px solid #e74c3c;border-radius:8px;padding:10px 0;cursor:pointer;font-size:13px;font-weight:700;">삭제</button>
+      <button type="button" id="personalCalNoteDelBtn" onclick="deletePersonalCalNote()" style="flex:1;background:#fff;color:#c0392b;border:1px solid #e74c3c;border-radius:8px;padding:10px 0;cursor:pointer;font-size:13px;font-weight:700;">삭제</button>
       <button type="button" onclick="closePersonalCalNote()" style="flex:1;background:#fff;color:#666;border:1px solid #ddd;border-radius:8px;padding:10px 0;cursor:pointer;font-size:13px;">닫기</button>
     </div>
   </div>
@@ -1989,6 +1989,8 @@ button { word-break:keep-all; }
   let _pcalMonth = new Date().getMonth(); // 0-based
   let _pcalNotes = {}; // { "YYYY-MM-DD": "메모" }
   let _pcalSelectedDate = null;
+  let _pcalRangeKeys = null;  // 드래그로 여러 날 선택해 연 메모창(2026-12-07) — 저장 시 각 날짜 기존 메모 뒤에 한 줄 추가
+  let _pcalSuppressClickUntil = 0;
   let _pcalLoaded = false;
   let _pcalLoading = null;   // 진행 중인 불러오기(중복 호출 방지)
   let _pcalLoadError = '';   // 불러오기 실패 사유 — 있으면 빈 달력 대신 안내를 띄우고 저장을 막는다
@@ -2090,7 +2092,7 @@ button { word-break:keep-all; }
       const note = _pcalNotes[key];
       const holidayName = _pcalHolidays[key] || '';
       const isToday = key === todayKey;
-      const isSelected = key === _pcalSelectedDate;
+      const isSelected = key === _pcalSelectedDate || (_pcalRangeKeys && _pcalRangeKeys.includes(key));
       const isRed = isRedDay(_pcalYear, _pcalMonth, d, holidayName);
       // 오늘/이후 날짜는 내용이 많을수록(출고 건수 등) 실무에서 중요하게 보는 칸이라
       // 3줄 제한을 풀어 전부 보이게 하고, 지난 날짜는 지금처럼 3줄로 압축해둔다.
@@ -2098,7 +2100,7 @@ button { word-break:keep-all; }
       const notePreviewStyle = isFuture
         ? 'font-size:10px;margin-top:3px;line-height:1.3;white-space:pre-line;'
         : 'font-size:10px;margin-top:3px;line-height:1.3;white-space:pre-line;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;';
-      html += '<div onclick="openPersonalCalNote(\'' + key + '\')" style="cursor:pointer;padding:6px 4px;border-radius:8px;min-height:64px;text-align:left;'
+      html += '<div data-pcal-key="' + key + '" onclick="openPersonalCalNote(\'' + key + '\')" style="cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:6px 4px;border-radius:8px;min-height:64px;text-align:left;'
         + 'background:' + (isSelected ? 'var(--brand)' : (note ? 'var(--cream)' : (isRed ? '#FFF1F1' : 'transparent'))) + ';'
         + 'border:1px solid ' + (isToday ? 'var(--brand)' : (note ? 'var(--border)' : '#f0f0f0')) + ';">'
         + '<div style="font-size:12px;font-weight:700;' + (isSelected ? 'color:#fff;' : (isRed ? 'color:#e74c3c;' : 'color:#333;')) + '">' + d + '</div>'
@@ -2116,6 +2118,10 @@ button { word-break:keep-all; }
     closePersonalCalNote();
   };
   window.openPersonalCalNote = function(dateKey) {
+    if (Date.now() < _pcalSuppressClickUntil) return; // 드래그 직후 따라오는 click 무시
+    _pcalRangeKeys = null;
+    const delBtn = document.getElementById('personalCalNoteDelBtn');
+    if (delBtn) delBtn.style.display = '';
     _pcalSelectedDate = dateKey;
     const modal = document.getElementById('personalCalNoteModal');
     const dateEl = document.getElementById('personalCalNoteDate');
@@ -2127,11 +2133,15 @@ button { word-break:keep-all; }
   };
   window.closePersonalCalNote = function() {
     _pcalSelectedDate = null;
+    _pcalRangeKeys = null;
+    const delBtn = document.getElementById('personalCalNoteDelBtn');
+    if (delBtn) delBtn.style.display = '';
     const modal = document.getElementById('personalCalNoteModal');
     if (modal) modal.style.display = 'none';
     renderPersonalCal();
   };
   window.savePersonalCalNote = async function() {
+    if (_pcalRangeKeys && _pcalRangeKeys.length) return _pcalSaveRange();
     if (!_pcalSelectedDate) return;
     const textEl = document.getElementById('personalCalNoteText');
     const val = (textEl ? textEl.value : '').trim();
@@ -2150,6 +2160,153 @@ button { word-break:keep-all; }
     closePersonalCalNote();
     showToast('삭제됨');
   };
+
+  // ── 여러 날 드래그 입력(2026-12-07) ──
+  //  날짜를 눌러 다른 날짜까지 끌면 그 사이가 선택되고, 놓으면 빈 메모창이 뜬다.
+  //  저장하면 각 날짜의 기존 메모는 그대로 두고 다음 줄에 추가(덮어쓰기 X). 범위 창엔 삭제 버튼 없음.
+  //  PC = 마우스로 바로 끌기, 터치 = 0.3초 꾹 누른 뒤 끌기(그냥 끌면 화면 스크롤).
+  function _pcalSaveDaysMulti(map) {
+    // map: { 'YYYY-MM-DD': '메모' } — 해당 날짜 칸만 한 번에 고친다
+    return (async () => {
+      if (!_pcalLoaded) { showToast('⚠ 달력을 불러오지 못한 상태라 저장할 수 없습니다.'); return false; }
+      const uid = _pcalUid();
+      try {
+        await window.fbEnsureEmployeeAuth();
+        const ref = window.FB.doc(window.FB.db, 'personalCalendar', uid);
+        const upd = { updatedAt: Date.now() };
+        Object.keys(map).forEach(k => { upd['notes.' + k] = map[k]; });
+        try {
+          await window.FB.updateDoc(ref, upd);
+        } catch(e) {
+          if (String((e && e.code) || '') !== 'not-found') throw e;
+          await window.FB.setDoc(ref, { notes: map, updatedAt: Date.now() }, { merge: true });
+        }
+        return true;
+      } catch(e) {
+        if (!(e && e.code === 'relogin')) showToast('⚠ 저장 실패: ' + e.message);
+        return false;
+      }
+    })();
+  }
+  async function _pcalSaveRange() {
+    const keys = (_pcalRangeKeys || []).slice();
+    const textEl = document.getElementById('personalCalNoteText');
+    const val = (textEl ? textEl.value : '').trim();
+    if (!val) { showToast('추가할 내용을 입력하세요'); return; }
+    const map = {};
+    keys.forEach(k => { const old = (_pcalNotes[k] || '').replace(/\s+$/, ''); map[k] = old ? old + '\n' + val : val; });
+    if (!await _pcalSaveDaysMulti(map)) return; // 실패하면 창 유지
+    Object.assign(_pcalNotes, map);
+    showToast(keys.length + '일에 추가됨');
+    closePersonalCalNote();
+  }
+  function _pcalOpenRange(keys) {
+    if (!keys || !keys.length) return;
+    if (keys.length === 1) { openPersonalCalNote(keys[0]); return; }
+    _pcalSelectedDate = null;
+    _pcalRangeKeys = keys;
+    const modal = document.getElementById('personalCalNoteModal');
+    const dateEl = document.getElementById('personalCalNoteDate');
+    const textEl = document.getElementById('personalCalNoteText');
+    const delBtn = document.getElementById('personalCalNoteDelBtn');
+    const md = k => k.slice(5);
+    const withNote = keys.filter(k => _pcalNotes[k]).length;
+    if (dateEl) dateEl.textContent = md(keys[0]) + ' ~ ' + md(keys[keys.length - 1]) + ' (' + keys.length + '일)'
+      + (withNote ? ' · 기존 메모 ' + withNote + '일은 아래 줄에 추가' : '');
+    if (textEl) textEl.value = '';
+    if (delBtn) delBtn.style.display = 'none';
+    if (modal) modal.style.display = 'flex';
+    renderPersonalCal();
+    setTimeout(() => { try { textEl && textEl.focus(); } catch(e) {} }, 50);
+  }
+  (function _pcalBindDrag() {
+    const grid = document.getElementById('personalCalGrid');
+    if (!grid) return;
+    let st = null; // { startKey, curKey, active, timer, x, y, touch }
+    const keyAt = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      const cell = el && el.closest && el.closest('[data-pcal-key]');
+      return cell && grid.contains(cell) ? cell.getAttribute('data-pcal-key') : null;
+    };
+    const rangeKeys = () => {
+      if (!st) return [];
+      const a = st.startKey, b = st.curKey || st.startKey;
+      const [lo, hi] = a <= b ? [a, b] : [b, a];
+      return [...grid.querySelectorAll('[data-pcal-key]')].map(c => c.getAttribute('data-pcal-key')).filter(k => k >= lo && k <= hi);
+    };
+    const paint = () => {
+      const set = new Set(st && st.active ? rangeKeys() : []);
+      grid.querySelectorAll('[data-pcal-key]').forEach(c => {
+        c.style.boxShadow = set.has(c.getAttribute('data-pcal-key')) ? 'inset 0 0 0 2px var(--brand)' : '';
+        c.style.outline = '';
+      });
+    };
+    const activate = () => { if (!st) return; st.active = true; paint(); };
+    const finish = () => {
+      if (!st) return;
+      clearTimeout(st.timer);
+      const wasActive = st.active, keys = rangeKeys();
+      st = null;
+      paint();
+      if (wasActive && keys.length > 1) {
+        _pcalSuppressClickUntil = Date.now() + 500;
+        _pcalOpenRange(keys);
+      } else if (wasActive) {
+        _pcalSuppressClickUntil = Date.now() + 500;
+        openPersonalCalNoteDirect(keys[0]);
+      }
+    };
+    const openPersonalCalNoteDirect = k => { _pcalSuppressClickUntil = 0; if (k) openPersonalCalNote(k); _pcalSuppressClickUntil = Date.now() + 500; };
+    // 마우스
+    grid.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      const k = keyAt(e.clientX, e.clientY);
+      if (!k) return;
+      st = { startKey: k, curKey: k, active: false, x: e.clientX, y: e.clientY };
+      const onMove = ev => {
+        if (!st) return;
+        const k2 = keyAt(ev.clientX, ev.clientY);
+        if (k2 && k2 !== st.curKey) { st.curKey = k2; if (k2 !== st.startKey) st.active = true; }
+        if (st.active) { ev.preventDefault(); paint(); }
+      };
+      const onUp = () => {
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        if (st && !st.active) { st = null; return; } // 그냥 클릭 → 기존 onclick이 처리
+        finish();
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+    // 터치: 0.3초 꾹 누르면 선택 시작, 그 전에 움직이면 스크롤로 보고 취소
+    grid.addEventListener('touchstart', e => {
+      if (e.touches.length !== 1) { if (st) { clearTimeout(st.timer); st = null; paint(); } return; }
+      const t = e.touches[0];
+      const k = keyAt(t.clientX, t.clientY);
+      if (!k) return;
+      st = { startKey: k, curKey: k, active: false, x: t.clientX, y: t.clientY, touch: true };
+      st.timer = setTimeout(() => { if (st) { activate(); try { navigator.vibrate && navigator.vibrate(15); } catch(_) {} } }, 300);
+    }, { passive: true });
+    grid.addEventListener('touchmove', e => {
+      if (!st) return;
+      const t = e.touches[0];
+      if (!st.active) {
+        if (Math.abs(t.clientX - st.x) > 10 || Math.abs(t.clientY - st.y) > 10) { clearTimeout(st.timer); st = null; }
+        return;
+      }
+      e.preventDefault(); // 선택 중엔 스크롤 막기
+      const k2 = keyAt(t.clientX, t.clientY);
+      if (k2 && k2 !== st.curKey) { st.curKey = k2; paint(); }
+    }, { passive: false });
+    grid.addEventListener('touchend', e => {
+      if (!st) return;
+      if (!st.active) { clearTimeout(st.timer); st = null; return; } // 짧게 누름 → 기존 onclick
+      e.preventDefault(); // 꾹 누른 뒤 놓을 때 따라오는 click 막기
+      finish();
+    }, { passive: false });
+    grid.addEventListener('touchcancel', () => { if (st) { clearTimeout(st.timer); st = null; paint(); } });
+    grid.addEventListener('contextmenu', e => { if (st && st.active) e.preventDefault(); });
+  })();
 
   window.loadPersonalCal = async function() {
     if (!_pcalLoaded) {
