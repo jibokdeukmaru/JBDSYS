@@ -16585,6 +16585,7 @@ async function resetInvoiceForm() {
         'invDepositDate', 'invDepositAmount', 'invInterimDate', 'invInterimAmount',
         'invTitleEditText'];
     textIds.forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    _invFillDefaultManager();
 
     const categoryEl = document.getElementById('invCategory');
     if (categoryEl) categoryEl.selectedIndex = 0;
@@ -17011,6 +17012,16 @@ function updateInvoiceScale() {
     wrap.style.position = 'relative';
 }
 
+// 담당자 기본값 = 로그인한 사람(2026-12-07). 첫 진입·초기화 때 칸이 비어 있을 때만 채운다.
+//   저장소 불러오기·임시저장 복원은 저장된 값을 그대로 쓴다(복원은 이 뒤에 비동기로 덮어씀).
+function _invDefaultManagerName() {
+    return String((window._currentUser && window._currentUser.name) || '').trim();
+}
+function _invFillDefaultManager() {
+    const el = document.getElementById('invManager');
+    const name = _invDefaultManagerName();
+    if (el && name && !el.value.trim()) el.value = name;
+}
 function initInvoiceTab() {
     fillInvoiceSelects();
 
@@ -17024,6 +17035,7 @@ function initInvoiceTab() {
 
     if (!invoiceInited) {
         invoiceInited = true;
+        _invFillDefaultManager();
         // 실시간 갱신: 모든 입력 변경 시
         const ids = ['invBillTo','invWorkDate','invSite','invManager','invDate'];
         ids.forEach(id => {
@@ -18237,8 +18249,10 @@ function _ivApplySnapshot(snap) {
             ? String(it.text || '').trim()
             : (it.manual ? (String(it.name || '').trim() || String(it.qty || '').trim() || String(it.price || '').trim())
                          : (it.product || String(it.qty || '').trim())));
+        // 담당자가 기본값(로그인한 본인)뿐이면 빈 견적서로 본다 — 기본값만으로 임시본이 생기지 않게
+        const defMgr = typeof _invDefaultManagerName === 'function' ? _invDefaultManagerName() : '';
         const anyText = ['billTo', 'workDate', 'site', 'manager', 'misc', 'depositAmount', 'interimAmount', 'titleEditText']
-            .some(k => String(s[k] || '').trim());
+            .some(k => { const v = String(s[k] || '').trim(); return v && !(k === 'manager' && v === defMgr); });
         const remarks = String(s.remarksHtml || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
         return !anyItem && !anyText && !remarks;
     }
