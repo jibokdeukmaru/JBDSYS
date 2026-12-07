@@ -4736,23 +4736,61 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
       recs.push({ d: g.date, e: '', m: pick('manager'), c, mt: mats.join('\n'), a, src: 's', day2 });
     });
     // 날짜가 다르면 별건. 단, 2일차(노란색)로 표시된 일정만 14일 안의 같은 업체+현장 1일차와 한 건으로(예: 11.18~19)
+    // 2026-12-07: ① 현장 비교는 층 표기(5층·지하1층·B1층)를 뗀 건물 주소로 — 같은 건물 다른 층은 한 건,
+    //               주소 뒤에 (1층, 5층), 자재 앞에 [5층] 표시
+    //             ② 같은 업체가 1~2일 뒤 "자재 없이" 올린 일정은 주소가 달라도(오타·평형 표기 등) 앞 건의 2일차로
+    //               — 그 기간에 같은 업체 건이 딱 하나일 때만(여럿이면 어느 현장인지 몰라 합치지 않음)
     recs.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
     const last = {}, out = [];
+    const mergeMats = (p, mt, fl) => {
+      one(mt).split('\n').forEach(m => { if (m && !p.parts.some(x => x.fl === fl && nz(x.m) === nz(m))) p.parts.push({ fl, m }); });
+    };
     recs.forEach(r => {
-      const k = nz(r.c) + '|' + nz(r.a);
+      const fa = _whSplitFloor(r.a);
+      const k = nz(r.c) + '|' + nz(fa.base);
       const p = last[k];
       const isDay2 = r.day2; delete r.day2;
-      // 같은 날 + 같은 업체 + 같은 현장 = 한 현장(병합 안 된 줄이 따로 있어도 합침)
+      // 같은 날 + 같은 업체 + 같은 현장(건물) = 한 현장(병합 안 된 줄이 따로 있어도 합침)
       if (p && ((p.e || p.d) === r.d || (isDay2 && (p.e || p.d) >= _addDays(r.d, -14)))) {
-        p.e = r.d;
-        one(r.mt).split('\n').forEach(m => { if (m && !one(p.mt).split('\n').some(x => nz(x) === nz(m))) p.mt = one(p.mt + '\n' + m); });
+        if (r.d > (p.e || p.d)) p.e = r.d;
+        fa.floors.forEach(x => { if (!p.floors.includes(x)) p.floors.push(x); });
+        mergeMats(p, r.mt, fa.floors.join(', '));
         if (!p.m && r.m) p.m = r.m;
         return;
       }
+      if (!one(r.mt)) {
+        const cands = out.filter(x => nz(x.c) === nz(r.c) && (x.e || x.d) < r.d && (x.e || x.d) >= _addDays(r.d, -2));
+        if (cands.length === 1) { const q = cands[0]; q.e = r.d; if (!q.m && r.m) q.m = r.m; return; }
+      }
+      r.base = fa.base; r.floors = fa.floors.slice(); r.parts = [];
+      mergeMats(r, r.mt, fa.floors.join(', '));
       last[k] = r; out.push(r);
+    });
+    out.forEach(r => {
+      const multi = r.floors.length > 1;
+      if (multi) {
+        r.floors.sort((x, y) => _whFloorNum(x) - _whFloorNum(y));
+        r.a = r.base + ' (' + r.floors.join(', ') + ')';
+        r.mt = r.parts.map(x => (x.fl ? '[' + x.fl + '] ' : '') + x.m).join('\n');
+      } else {
+        r.mt = r.parts.map(x => x.m).join('\n');
+      }
+      delete r.base; delete r.floors; delete r.parts;
     });
     return out;
   }
+  // 주소에서 층 표기만 떼기: '서초구 강남대로 41길 12, 5층' → { base:'서초구 강남대로 41길 12', floors:['5층'] }
+  // 아파트 동·호수(103-2504, 102동 3004호)는 '층'으로 끝나지 않으므로 건드리지 않는다.
+  function _whSplitFloor(a){
+    const floors = [];
+    const base = String(a || '').replace(/(지하\s*|B\s*)?\d+\s*층/gi, m => {
+      const x = m.replace(/\s+/g, '').replace(/^b/i, 'B');
+      if (!floors.includes(x)) floors.push(x);
+      return ' ';
+    }).replace(/[ \t]+/g, ' ').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/[\s,·/]+$/g, '').trim();
+    return { base, floors };
+  }
+  function _whFloorNum(x){ const n = parseInt(String(x).replace(/\D/g, ''), 10) || 0; return /^(지하|B)/i.test(x) ? -n : n; }
   window._whGroupSchedule = _whGroupSchedule;
 
   function _fmtDate(r){
