@@ -4638,7 +4638,7 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
   #workHistoryTab .wh-chip.zero{opacity:.45;}
   #workHistoryTab .wh-info{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin:2px 0 8px;gap:8px;}
   #workHistoryTab .wh-sort{background:none;border:none;color:var(--brand-dark);font-size:12px;font-weight:700;cursor:pointer;padding:2px 4px;}
-  #workHistoryTab .wh-row{display:grid;grid-template-columns:118px 64px minmax(120px,1.1fr) minmax(140px,1.4fr) minmax(200px,2.2fr);gap:10px;padding:9px 10px;border-bottom:1px solid var(--border);font-size:13px;line-height:1.45;align-items:start;}
+  #workHistoryTab .wh-row{display:grid;grid-template-columns:118px 64px minmax(110px,1fr) minmax(200px,2fr) minmax(200px,2fr);gap:10px;padding:9px 10px;border-bottom:1px solid var(--border);font-size:13px;line-height:1.45;align-items:start;}
   #workHistoryTab .wh-row.hd{position:sticky;top:0;z-index:1;background:var(--cream);font-weight:700;font-size:12px;color:var(--brand-dark);border-radius:8px 8px 0 0;}
   #workHistoryTab .wh-row:not(.hd):hover{background:var(--surface-tint);}
   #workHistoryTab .wh-row > div{min-width:0;word-break:break-all;white-space:pre-line;}
@@ -4790,6 +4790,20 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
     }).replace(/[ \t]+/g, ' ').replace(/[ \t]*\n[ \t]*/g, '\n').replace(/[\s,·/]+$/g, '').trim();
     return { base, floors };
   }
+  // 시공자재 표시용(2026-12-07): 줄마다 하나씩 세로로 길어지지 않게 ' · '로 이어 붙인다(칸 끝에서만 자연 줄바꿈).
+  // 층별로 묶인 건([5층] ...)은 층마다 한 줄: '[4층] A1703 · 37-37+38-11' / '[5층] 성원 LT스모크'
+  function _whMtInline(mt){
+    const groups = [];
+    one(mt).split('\n').forEach(line => {
+      const m = line.match(/^\[([^\]]+)\]\s*(.*)$/);
+      const key = m ? m[1] : (groups.length ? groups[groups.length - 1].key : '');
+      const item = m ? m[2] : line;
+      let g = groups[groups.length - 1];
+      if (!g || g.key !== key) { g = { key, items: [] }; groups.push(g); }
+      if (item) g.items.push(item);
+    });
+    return groups.map(g => (g.key ? '[' + g.key + '] ' : '') + g.items.join(' · ')).join('\n');
+  }
   function _whFloorNum(x){ const n = parseInt(String(x).replace(/\D/g, ''), 10) || 0; return /^(지하|B)/i.test(x) ? -n : n; }
   window._whGroupSchedule = _whGroupSchedule;
 
@@ -4899,7 +4913,7 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
       html += '<div class="wh-row"><div class="c-date wh-date">' + dateCell + '</div>'
         + '<div class="c-mg">' + _hl(r.m, toks) + '</div>'
         + '<div class="c-co wh-co">' + _hl(r.c, toks) + '</div>'
-        + '<div class="c-mt">' + _hl(r.mt, toks) + '</div>'
+        + '<div class="c-mt">' + _hl(_whMtInline(r.mt), toks) + '</div>'
         + '<div class="c-ad">' + _hl(r.a, toks) + ao + '</div></div>';
     }
     list.innerHTML = rows.length ? html : '';
