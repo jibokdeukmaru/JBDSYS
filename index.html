@@ -16124,6 +16124,7 @@ function createInvoiceItem(index) {
     const manualFields = wrap.querySelector('.inv-manual-fields');
     toggle.addEventListener('change', () => {
         const isManual = toggle.checked;
+        if (isManual) _invPrefillManualFields(wrap, toggle);
         autoFields.style.display   = isManual ? 'none' : '';
         manualFields.style.display = isManual ? '' : 'none';
         renderInvoice();
@@ -16161,6 +16162,41 @@ function addInvoiceItem() {
     applyInvCategoryToItems();
     if (document.getElementById('invReturnCheck')?.checked) _invApplyReturnDefaults(item);
     renderInvoice();
+}
+
+// 직접입력을 켤 때 빈칸 대신 지금 견적서에 보이던 값(품명·SIZE·단위·수량·단가)을 채운다(2026-12-07).
+//   REMARKS 직접입력 자동채움과 같은 규칙: 직접입력 칸이 모두 비어 있을 때만 채우고, 이미 값이 있으면 그대로 둔다.
+//   자재비/인건비 두 줄로 나뉘는 항목은 한 줄로 합친다(단가 = 두 줄 단가의 합 → 총액 동일).
+function _invPrefillManualFields(wrap, toggle) {
+    try {
+        const q = sel => wrap.querySelector(sel);
+        const fields = ['.inv-manual-name', '.inv-manual-size', '.inv-manual-unit', '.inv-manual-qty', '.inv-manual-price'].map(q);
+        if (fields.some(el => el && String(el.value || '').trim())) return;
+        const box = wrap.querySelector('[data-inv-item]');
+        if (!box) return;
+        // 토글이 이미 켜진 상태라 자동계산 값을 얻으려면 잠깐 끄고 계산한다
+        toggle.checked = false;
+        let item;
+        try { item = getInvItemFromBox(box); } finally { toggle.checked = true; }
+        const lines = (Array.isArray(item) ? item : [item]).filter(x => x && !x.isDivider);
+        if (!lines.length) return;
+        const first = lines[0];
+        const sameQty = lines.every(x => x.unit === first.unit && x.qty === first.qty);
+        let unitPrice, qty;
+        if (sameQty) {
+            unitPrice = lines.reduce((s, x) => s + (Number(x.unitPrice) || 0), 0);
+            qty = first.qty;
+        } else {
+            unitPrice = lines.reduce((s, x) => s + (Number(x.total) || 0), 0);
+            qty = '';
+        }
+        const [nameEl, sizeEl, unitEl, qtyEl, priceEl] = fields;
+        if (nameEl) nameEl.value = first.name || '';
+        if (sizeEl) sizeEl.value = first.size || '';
+        if (unitEl) unitEl.value = qty === '' ? '' : (first.unit || '');
+        if (qtyEl) qtyEl.value = qty === '' || qty == null ? '' : String(qty % 1 === 0 ? qty : parseFloat(Number(qty).toFixed(3)));
+        if (priceEl) priceEl.value = unitPrice ? (unitPrice < 0 ? '-' : '') + Math.abs(Math.round(unitPrice)).toLocaleString('ko-KR') : '';
+    } catch (e) { console.warn('직접입력 자동채움 실패:', e.message); }
 }
 
 // 반품확인서 기본값(2026-12-07): 가격 기준 '업체가' + 단위 'BOX'.
