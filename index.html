@@ -16159,7 +16159,25 @@ function addInvoiceItem() {
     fillInvoiceSelects();
     bindInvoiceFieldEvents(item);
     applyInvCategoryToItems();
+    if (document.getElementById('invReturnCheck')?.checked) _invApplyReturnDefaults(item);
     renderInvoice();
+}
+
+// 반품확인서 기본값(2026-12-07): 가격 기준 '업체가' + 단위 'BOX'.
+//   반품확인서를 켤 때 기존 항목 전체에, 켜진 상태에서 추가하는 새 항목에 한 번 적용(이후 직접 바꾼 값은 그대로).
+//   직접입력·에폭시·마이너스 몰딩 항목은 건드리지 않는다. 분류 '자재'면 목록에 '업체가'가 없어 '업체가 (자재만)'
+//   — BOX는 항상 자재 BOX단가라 금액은 같다.
+function _invApplyReturnDefaults(root) {
+    const wraps = root ? [root] : [...document.querySelectorAll('#invAllItems .inv-extra-item-wrap')];
+    wraps.forEach(wrap => {
+        if (wrap.querySelector('.inv-manual-toggle')?.checked) return;
+        const prod = wrap.querySelector('.inv-product-select')?.value || '';
+        if (prod === '__EPOXY__' || prod === '__MINUS_MOLDING__') return;
+        const unitSel = wrap.querySelector('.inv-unit-select');
+        if (unitSel) unitSel.value = 'BOX';
+        const partySel = wrap.querySelector('.inv-party-select');
+        if (partySel) partySel.value = partySel.querySelector('option[value="vendor"]') ? 'vendor' : 'vendor_material';
+    });
 }
 
 // ── [분류]가 "자재"면 제품별 가격기준 드롭다운을 자재만 옵션 2개로 좁히고(전체선택 시
@@ -17093,6 +17111,7 @@ function _invDraftFinalExclusive(el) {
     if (el.id === 'invReturnCheck') {
         const adj = document.getElementById('invAdjustCheck');
         if (adj) adj.checked = false;
+        _invApplyReturnDefaults();
     }
 }
 
