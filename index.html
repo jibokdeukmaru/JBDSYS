@@ -4425,7 +4425,6 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
             단위 : 원/m²<br>
             결제조건 : 계약금 50%, 중도금 30%(시공 일주일 전) 잔금 20%(시공 직후)<br>
             시공 : 본드-친환경 황토풀 사용 기준<br>
-            <span class="inv-red">실측 후 물량은 상이할 수 있습니다.</span><br>
             <span class="inv-red">*걸레받이 별도</span><br>
             원목마루는 천연 원목을 사용하여 나무가 가지고 있는 색상, 나뭇결, 옹이 등<br>
             자연 질감이 그대로 표현되므로,<br>
@@ -17126,9 +17125,8 @@ window.onInvAdjustUnitChange = function(which) {
 };
 
 // REMARKS의 안내 문구 줄(2026-11-05) — 견적 종류마다 4벌로 복붙돼 있던 두 줄을 한 곳에서 만든다.
-//  · "실측 후 물량은 상이할 수 있습니다." → 저장소 단계가 실측후/중도금납입/정산서인 견적서에서만 생략.
-//    저장 전 새 견적서, 실측전 단계, 단계 없는 일반 저장 견적서, 가견적서는 모두 표시
-//    (2026-11-05 정정: 처음엔 '가견적서 체크'만 실측 전으로 봐서 저장 전 일반 화면에서도 빠졌었다)
+//  · "실측 후 물량은 상이할 수 있습니다." → 가견적서(실측 전)에서만 표시. 일반 견적서 = 실측 완료 현장이라 생략
+//    (2026-12-07 사용자 결정 — 이전(11/05)엔 저장소 단계 실측후/중도금/정산서에서만 생략했었다)
 //  · [걸레받이 현장지급] 체크 시 "*걸레받이 별도" → "*걸레받이 시공(실정산) 장당 5,000원 / 현장지급"
 const IV_POST_SURVEY_STAGES = ['postSurvey', 'interimPaid', 'settled'];
 function _invIsPostSurvey() {
@@ -17154,7 +17152,7 @@ function _invDraftFinalExclusive(el) {
 function _invRemarksNoticeLines(isDraft) {
     const baseboardSite = !!document.getElementById('invBaseboardSiteCheck')?.checked;
     let html = '';
-    if (isDraft || !_invIsPostSurvey()) html += '<span class="inv-red">실측 후 물량은 상이할 수 있습니다.</span><br>\n';
+    if (isDraft) html += '<span class="inv-red">실측 후 물량은 상이할 수 있습니다.</span><br>\n';
     html += baseboardSite
         ? '<span class="inv-red">*걸레받이 시공(실정산) 장당 5,000원 / 현장지급</span><br>\n'
         : '<span class="inv-red">*걸레받이 별도</span><br>\n';
