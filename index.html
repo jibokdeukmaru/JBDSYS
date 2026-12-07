@@ -17136,7 +17136,7 @@ function _invIsPostSurvey() {
     return !!(b && b.type === 'staged' && IV_POST_SURVEY_STAGES.includes(b.stage));
 }
 // 가견적서/정산서/반품확인서 동시 체크 방지(2026-12-02, 반품확인서 2026-12-07): 하나를 켜면 나머지는 자동 해제
-//   (모두 끔 = 일반 견적서). 반품확인서를 켜면 단수정리는 기본으로 끈다 — 반품 금액은 원 단위까지 그대로.
+//   (모두 끔 = 일반 견적서). 반품확인서를 켜도 단수정리 체크는 건드리지 않는다(사용자 요청 2026-12-07 — 처음엔 자동으로 껐었음).
 function _invDraftFinalExclusive(el) {
     if (!el || !el.checked) return;
     ['invDraftCheck', 'invFinalCheck', 'invReturnCheck'].forEach(id => {
@@ -17144,11 +17144,7 @@ function _invDraftFinalExclusive(el) {
         const other = document.getElementById(id);
         if (other) other.checked = false;
     });
-    if (el.id === 'invReturnCheck') {
-        const adj = document.getElementById('invAdjustCheck');
-        if (adj) adj.checked = false;
-        _invApplyReturnDefaults();
-    }
+    if (el.id === 'invReturnCheck') _invApplyReturnDefaults();
 }
 
 function _invRemarksNoticeLines(isDraft) {
