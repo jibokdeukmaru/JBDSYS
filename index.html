@@ -4269,6 +4269,10 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
         정산서
       </label>
       <label class="check-chip">
+        <input type="checkbox" id="invReturnCheck" onchange="_invDraftFinalExclusive(this); renderInvoice()" />
+        반품확인서
+      </label>
+      <label class="check-chip">
         <input type="checkbox" id="invTitleEditCheck" data-invoice-bound="1" onchange="onInvTitleEditToggle(this)" />
         제목 직접입력
       </label>
@@ -16392,6 +16396,7 @@ async function resetInvoiceForm() {
     const checkDefaults = {
         invDraftCheck: false,
         invFinalCheck: false,
+        invReturnCheck: false,
         invTitleEditCheck: false,
         invMergeLaborCheck: false,
         invBoxCalcCheck: false,
@@ -17076,12 +17081,19 @@ function _invIsPostSurvey() {
     const b = window._ivVaultState && window._ivVaultState.binding;
     return !!(b && b.type === 'staged' && IV_POST_SURVEY_STAGES.includes(b.stage));
 }
-// 가견적서/정산서 동시 체크 방지(2026-12-02): 하나를 켜면 다른 하나는 자동 해제(둘 다 끔 = 일반 견적서)
+// 가견적서/정산서/반품확인서 동시 체크 방지(2026-12-02, 반품확인서 2026-12-07): 하나를 켜면 나머지는 자동 해제
+//   (모두 끔 = 일반 견적서). 반품확인서를 켜면 단수정리는 기본으로 끈다 — 반품 금액은 원 단위까지 그대로.
 function _invDraftFinalExclusive(el) {
     if (!el || !el.checked) return;
-    const otherId = el.id === 'invDraftCheck' ? 'invFinalCheck' : 'invDraftCheck';
-    const other = document.getElementById(otherId);
-    if (other) other.checked = false;
+    ['invDraftCheck', 'invFinalCheck', 'invReturnCheck'].forEach(id => {
+        if (id === el.id) return;
+        const other = document.getElementById(id);
+        if (other) other.checked = false;
+    });
+    if (el.id === 'invReturnCheck') {
+        const adj = document.getElementById('invAdjustCheck');
+        if (adj) adj.checked = false;
+    }
 }
 
 function _invRemarksNoticeLines(isDraft) {
@@ -17158,6 +17170,8 @@ function renderInvoice() {
     if (totalBody) totalBody.innerHTML = '';
 
     let subTotal = 0;
+    // 반품확인서(2026-12-07): 금액·합계는 음수로 표시(단가는 양수 그대로)
+    const isReturnDoc = !!document.getElementById('invReturnCheck')?.checked;
 
     function addItemRow(item) {
         if (!item) return;
@@ -17181,7 +17195,7 @@ function renderInvoice() {
             <td class="td-center">${item.unit === 'M2' ? 'm²' : item.unit}</td>
             <td class="td-center">${qtyDisplay}</td>
             <td class="td-right">${unitPriceDisplay === '' ? '' : wonHtml(unitPriceDisplay)}</td>
-            <td class="td-right">${wonHtml(fmtNum(item.total))}</td>
+            <td class="td-right">${wonHtml(fmtNum(item.total), isReturnDoc && item.total > 0)}</td>
         `;
         tbody.appendChild(tr);
     }
@@ -17198,7 +17212,7 @@ function renderInvoice() {
             <td class="td-item">공과잡비</td>
             <td></td><td></td><td></td>
             <td class="td-right">${wonHtml(fmtNum(miscRaw))}</td>
-            <td class="td-right">${wonHtml(fmtNum(miscRaw))}</td>
+            <td class="td-right">${wonHtml(fmtNum(miscRaw), isReturnDoc)}</td>
         `;
         tbody.appendChild(tr);
     }
@@ -17233,6 +17247,15 @@ function renderInvoice() {
         totalBody?.appendChild(tr);
     };
 
+    if (isReturnDoc) {
+        // ★ 2026-12-07 반품확인서: 계산은 같고 부호만 반대로(환불 금액). 계약금/중도금 줄은 없음.
+        //   단수정리를 켠 경우엔 환불 금액의 크기를 내림 → 단수정리 줄은 + 로 보인다.
+        makeTotal('SUB TOTAL', -subTotal, 'subtotal');
+        makeTotal('VAT 10%', -vat);
+        if (useAdjust && adjust !== 0) makeTotal('단수정리', -adjust);
+        makeTotal('GRAND TOTAL', -roundedTotal, 'grand');
+        window._invLastGrandTotal = -roundedTotal;
+    } else {
     makeTotal('SUB TOTAL', subTotal, 'subtotal');
     makeTotal('VAT 10%', vat);
     // ★ 2026-10-12: 계약금(−) → 중도금(−) → 단수정리 → GRAND TOTAL(=잔금). 별도 잔금 행은 없앰.
@@ -17244,6 +17267,7 @@ function renderInvoice() {
     makeTotal('GRAND TOTAL', balance, 'grand');
     // 견적서 저장소(정산서 단계 저장 시 미정산금액 계산용) — 단수정리 확정 금액에서 계약금/중도금 차감 후 잔금.
     window._invLastGrandTotal = balance;
+    }
 
     // REMARKS 단위 표시 업데이트 - 모든 제품 박스의 단위 확인 (직접입력 모드 포함)
     const allUnits = [...document.querySelectorAll('[data-inv-item]')].map(box => {
@@ -17266,7 +17290,8 @@ function renderInvoice() {
     // 정산서는 공사가 끝난 뒤 쓰므로 같은 날짜칸을 '시공 완료일'로 표시 (저장값은 workDate 그대로)
     // [분류]가 자재면 시공이 없으므로 같은 칸을 '배송 요청일'로 표시 (저장값은 workDate 그대로)
     const isMaterialCatLabel = (document.getElementById('invCategory')?.value || '') === '자재';
-    const workDateLabel = isMaterialCatLabel ? '배송 요청일' : (isFinal ? '시공 완료일' : '시공 예정일');
+    // 반품확인서(2026-12-07)는 분류와 무관하게 같은 칸을 '자재 반품일'로 표시 (저장값은 workDate 그대로)
+    const workDateLabel = isReturnDoc ? '자재 반품일' : (isMaterialCatLabel ? '배송 요청일' : (isFinal ? '시공 완료일' : '시공 예정일'));
     ['invWorkDateLabel', 'pvWorkDateKey'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = workDateLabel; });
 
     // 상단 제목 — "ESTIMATE  |  가견적서" 형식(영문 | 국문 병기). 로고는 고정폭 SVG라
@@ -17292,7 +17317,8 @@ function renderInvoice() {
         const cat = document.getElementById('invCategory')?.value || '일반';
         const catLabel = cat === '일반' ? '' : cat + ' ';
         let newTitle;
-        if (isFinal) newTitle = 'INVOICE  |  ' + catLabel + '정산서';
+        if (isReturnDoc) newTitle = 'RETURN  |  ' + catLabel + '반품확인서';
+        else if (isFinal) newTitle = 'INVOICE  |  ' + catLabel + '정산서';
         else if (isDraft) newTitle = 'ESTIMATE  |  ' + catLabel + '가견적서';
         else newTitle = 'QUOTATION  |  ' + catLabel + '견적서';
         if (titleEl) titleEl.childNodes[0].textContent = newTitle;
@@ -17313,6 +17339,17 @@ function renderInvoice() {
         // 에디터의 HTML(색상 span 포함)을 그대로 반영
         const customHtml = remarksEditor.innerHTML || '';
         if (remarksDiv) remarksDiv.innerHTML = '<div class="inv-remarks-title">REMARKS</div><span style="font-family:\'Pretendard\',sans-serif; font-size:12px; font-weight:300; color:#000; line-height:1.55;">' + customHtml + '</span>';
+        return;
+    }
+
+    // ★ 2026-12-07 반품확인서: 단위 + [1BOX = 품번 스펙…] + "반품 확인함." 만 (결제조건·운임비·이색/하자 문구 없음)
+    if (isReturnDoc) {
+        const unitLabel = allBox ? 'BOX' : (unit1 === 'PY' ? 'PY' : 'M2');
+        if (remarksDiv) remarksDiv.innerHTML =
+            `<div class="inv-remarks-title">REMARKS</div>
+단위 : 원/${unitLabel === 'M2' ? 'm²' : unitLabel}${buildBoxMetaStr(unitLabel)}<br>
+반품 확인함.`;
+        setTimeout(updateInvoiceScale, 30);
         return;
     }
 
@@ -17621,7 +17658,8 @@ function buildInvoiceFileName() {
 
     const isFinal = !!document.getElementById('invFinalCheck')?.checked;
     const isDraft = !!document.getElementById('invDraftCheck')?.checked;
-    const docLabel = isFinal ? '정산서' : (isDraft ? '가견적서' : '견적서');
+    const isReturn = !!document.getElementById('invReturnCheck')?.checked;
+    const docLabel = isReturn ? '반품확인서' : (isFinal ? '정산서' : (isDraft ? '가견적서' : '견적서'));
 
     return [company, site, docLabel].filter(Boolean).join(' ');
 }
@@ -17871,7 +17909,7 @@ function _ivCollectSnapshot() {
     return {
         category: val('invCategory'), billTo: val('invBillTo'), workDate: val('invWorkDate'),
         site: val('invSite'), manager: val('invManager'), date: val('invDate'),
-        draft: chk('invDraftCheck'), final: chk('invFinalCheck'),
+        draft: chk('invDraftCheck'), final: chk('invFinalCheck'), ret: chk('invReturnCheck'),
         titleEdit: chk('invTitleEditCheck'), titleEditText: val('invTitleEditText'),
         titleFontSize: val('invTitleFontSize'), titleLetterSpacing: val('invTitleLetterSpacing'),
         mergeLabor: chk('invMergeLaborCheck'), boxCalc: chk('invBoxCalcCheck'),
@@ -17898,6 +17936,7 @@ function _ivApplySnapshot(snap) {
     // 가견적서/정산서는 동시 체크 불가(2026-12-02) — 예전에 둘 다 체크돼 저장된 건 정산서 우선
     setChk('invDraftCheck', snap.draft && !snap.final);
     setChk('invFinalCheck', snap.final);
+    setChk('invReturnCheck', snap.ret && !snap.final && !snap.draft);
     setChk('invTitleEditCheck', snap.titleEdit);
     setVal('invTitleEditText', snap.titleEditText);
     setVal('invTitleFontSize', snap.titleFontSize || '14');
