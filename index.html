@@ -23126,7 +23126,7 @@ if ('serviceWorker' in navigator) {
           <div style="margin-bottom:12px;"><button onclick="backToEmailList()" style="background:none;border:none;color:var(--brand);font-size:13px;cursor:pointer;">← 목록으로</button></div>
           <div style="font-size:18px;font-weight:800;color:#222;margin-bottom:12px;">${_emEsc(m.subject || '(제목없음)')}</div>
           <div style="font-size:12.5px;color:#555;line-height:1.8;">
-            <div><b>보낸사람:</b> ${_emEsc(m.from || '')}</div>
+            <div><b>보낸사람:</b> ${_emEsc(_emCleanFrom(m.from || ''))}</div>
             <div><b>받는사람:</b> ${_emEsc(m.to || '')}</div>
             <div style="color:#999;">${m.sentAt ? _emEsc(formatMailTime(new Date(m.sentAt))) : ''}</div>
           </div>
@@ -23196,7 +23196,7 @@ if ('serviceWorker' in navigator) {
     _currentGmailDetailMsg = msg;
     const bodyHtml = msg.isHtml
       ? `<iframe id="emGmailFrame" style="width:100%;border:none;min-height:300px;" sandbox="allow-same-origin"></iframe>`
-      : `<div style="white-space:pre-wrap;font-size:14px;color:#222;line-height:1.7;">${_emEsc(msg.body)}</div>`;
+      : `<div style="white-space:pre-wrap;font-size:14px;color:#222;line-height:1.7;">${_emFixEscapedTags(_emEsc(msg.body))}</div>`;
     dp.innerHTML = `
       <div style="padding:20px 24px;border-bottom:1px solid #eee;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
@@ -23227,7 +23227,7 @@ if ('serviceWorker' in navigator) {
         </div>
         <div style="font-size:18px;font-weight:800;color:#222;margin-bottom:12px;">${_emEsc(msg.subject)}</div>
         <div style="font-size:12.5px;color:#555;line-height:1.8;">
-          <div><b>보낸사람:</b> ${_emEsc(msg.from)}</div>
+          <div><b>보낸사람:</b> ${_emEsc(_emCleanFrom(msg.from))}</div>
           <div><b>받는사람:</b> ${_emEsc(msg.to)}</div>
           ${msg.cc ? `<div><b>참조:</b> ${_emEsc(msg.cc)}</div>` : ''}
           <div style="color:#999;">${_emEsc(msg.date)}</div>
@@ -23238,7 +23238,7 @@ if ('serviceWorker' in navigator) {
     if (msg.isHtml) {
       const frame = document.getElementById('emGmailFrame');
       if (frame) {
-        frame.srcdoc = msg.body;
+        frame.srcdoc = _emFixEscapedTags(msg.body);
         frame.onload = function(){
           try {
             const h = frame.contentDocument.body.scrollHeight;
@@ -23795,8 +23795,29 @@ if ('serviceWorker' in navigator) {
   function _emExtractName(str) {
     const s = String(str || '').trim();
     const m = s.match(/^(.*)<[^>]+>/);
-    const name = m ? m[1].trim().replace(/^"|"$/g, '') : '';
+    const name = m ? m[1].trim().replace(/\\"/g, '').replace(/^"+|"+$/g, '').trim() : '';
     return name || s;
+  }
+  // ★ (2026-12-09) 보낸사람 표시 정리 — 일부 발송 프로그램이 이름에 따옴표를 겹쳐 넣어 "\"홍성진\"" 처럼 보이던 것
+  function _emCleanFrom(str) {
+    const s = String(str || '').trim();
+    const m = s.match(/^(.*?)\s*(<[^>]+>)\s*$/);
+    if (!m) return s;
+    const name = m[1].replace(/\\"/g, '').replace(/^"+|"+$/g, '').trim();
+    return name ? name + ' ' + m[2] : m[2];
+  }
+  // ★ (2026-12-09) 본문에 태그가 "글자로" 들어간 메일 보정 — 보낸 쪽이 <br>·<span>을 이스케이프해서 보내
+  //   화면에 <br> 같은 글자가 그대로 찍히던 문제. 무해한 서식 태그만 진짜 태그로 되돌리고(속성은 안전한 style만),
+  //   &amp;amp;처럼 여러 번 이스케이프된 & 도 정리한다. (본문은 여전히 스크립트가 막힌 칸 안에서만 표시)
+  function _emFixEscapedTags(html) {
+    let s = String(html || '').replace(/&amp;(?:amp;)+/g, '&amp;');
+    if (!/&lt;\/?(?:br|span|p|div|b|strong|i|u|font)\b/i.test(s)) return s;
+    return s.replace(/&lt;(\/?)(br|span|p|div|b|strong|i|u|font)\b((?:(?!&gt;)[^<>])*)&gt;/gi, (all, slash, tag, attrs) => {
+      let a = '';
+      const sm = /style\s*=\s*(?:&quot;|"|&#39;|')((?:(?!&quot;|&#39;)[^"'<>])*)/i.exec(attrs || '');
+      if (!slash && sm && !/expression|url\s*\(|javascript|@import|behavior/i.test(sm[1])) a = ' style="' + sm[1].replace(/["<>]/g, '') + '"';
+      return '<' + slash + tag.toLowerCase() + a + '>';
+    });
   }
   // 주소 목록 문자열("홍길동" <a@x.com>, b@y.com …)에서 이메일 주소만 뽑기
   function _emAddrList(str) {
