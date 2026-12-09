@@ -19935,7 +19935,17 @@ async function _ivRenderUnsettledView(body, flags) {
 
   function onTap(sx, sy, shift) {
     if (!S.paths) return;
-    if (S.mode === 'fill') { const [wx, wy] = toWorld(sx, sy); fillAt(wx, wy); return; }
+    if (S.mode === 'fill') {
+      const [wx, wy] = toWorld(sx, sy);
+      // ★ (2026-12-09) 이미 잡힌 영역을 다시 누르면 해제(목록에서 삭제)
+      const hit = itemAt([wx, wy]);
+      if (hit) {
+        S.items = S.items.filter(i => i !== hit); renderItems(); draw();
+        setHint(`${hit.name} (${(hit.areaDU * unitM() ** 2).toFixed(2)}㎡) 해제했습니다.`);
+        return;
+      }
+      fillAt(wx, wy); return;
+    }
     const p = pickPoint(sx, sy, shift);
     if (S.mode === 'wall') {
       if (!S.draft.length) {
@@ -19972,7 +19982,7 @@ async function _ivRenderUnsettledView(body, flags) {
     const area = Math.abs(a / 2);
     if (!area) { draw(); return; }
     cx /= (3 * a); cy /= (3 * a);
-    addItem({ poly: pts, areaDU: area, cx, cy, name: roomNameIn(p => pointInPoly(p, pts)) || ('직접 ' + (S.items.filter(i => i.poly).length + 1)) });
+    addItem({ poly: pts, areaDU: area, cx, cy, name: roomNameIn(p => pointInPoly(p, pts)) || nextName('직접 ') });
     setHint(HINTS.poly);
   }
   function pointInPoly(p, poly) {
@@ -20105,7 +20115,7 @@ async function _ivRenderUnsettledView(body, flags) {
     ic.putImageData(id, 0, 0);
     const cx = RR.x0 + (sx / cnt + 0.5) * RR.px, cy = RR.y1 - (sy / cnt + 0.5) * RR.px;
     const inMask = p => { const x = Math.floor((p[0] - RR.x0) / RR.px), y = Math.floor((RR.y1 - p[1]) / RR.px); return x >= 0 && y >= 0 && x < W && y < H && !!m[y * W + x]; };
-    addItem({ mask: { img, x0: RR.x0, y1: RR.y1, px: RR.px }, areaDU, cx, cy, color, name: roomNameIn(inMask) || ('영역 ' + (S.items.filter(i => i.mask).length + 1)) }, opt && opt.quiet);
+    addItem({ mask: { img, x0: RR.x0, y1: RR.y1, px: RR.px }, areaDU, cx, cy, color, name: roomNameIn(inMask) || nextName('영역 ') }, opt && opt.quiet);
     return true;
   }
 
@@ -20114,14 +20124,24 @@ async function _ivRenderUnsettledView(body, flags) {
   //  너무 작은 조각(벽 두께 틈·해치 칸), 이미 잡은 곳, 다른 영역에 사방이 둘러싸인 안쪽 도형(가구·기둥)은 뺀다.
   //  남은 덩어리는 영역 클릭과 같은 addFromFlood로 하나씩 추가 → 면적 계산·이름·구멍 옵션이 클릭과 똑같다.
   const BOX_MIN_M2 = 0.3, BOX_MAX = 100;
-  function inMeasured(p) {
-    return S.items.some(it => {
-      if (it.mask) { const k = it.mask, x = Math.floor((p[0] - k.x0) / k.px), y = Math.floor((k.y1 - p[1]) / k.px);
-        if (x < 0 || y < 0 || x >= k.img.width || y >= k.img.height) return false;
-        if (!k._a) k._a = k.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, k.img.width, k.img.height).data;
-        return k._a[(y * k.img.width + x) * 4 + 3] > 0; }
-      return it.poly ? pointInPoly(p, it.poly) : false;
-    });
+  // 목록에서 안 쓰는 가장 작은 번호로 이름 붙이기(해제 후 다시 잡아도 이름이 겹치지 않게)
+  function nextName(prefix) {
+    const used = new Set(S.items.map(i => i.name));
+    let n = 1; while (used.has(prefix + n)) n++;
+    return prefix + n;
+  }
+  function inMeasured(p) { return !!itemAt(p); }
+  // 그 점을 덮고 있는 측정 영역(겹치면 가장 나중에 잡은 것)
+  function itemAt(p) {
+    for (let i = S.items.length - 1; i >= 0; i--) if (itemCovers(S.items[i], p)) return S.items[i];
+    return null;
+  }
+  function itemCovers(it, p) {
+    if (it.mask) { const k = it.mask, x = Math.floor((p[0] - k.x0) / k.px), y = Math.floor((k.y1 - p[1]) / k.px);
+      if (x < 0 || y < 0 || x >= k.img.width || y >= k.img.height) return false;
+      if (!k._a) k._a = k.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, k.img.width, k.img.height).data;
+      return k._a[(y * k.img.width + x) * 4 + 3] > 0; }
+    return it.poly ? pointInPoly(p, it.poly) : false;
   }
   async function boxFill(ax, ay, bx, by) {
     const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), y0 = Math.min(ay, by), y1 = Math.max(ay, by);
