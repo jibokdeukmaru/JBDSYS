@@ -296,7 +296,17 @@ async function getGmailMessage(p) {
     (m.payload && m.payload.headers || []).forEach((x) => { h[x.name] = x.value; });
     const body = extractBody(m.payload);
     const attachments = extractAttachments(m.payload);
-    if (body.html) body.html = await inlineCidImages(gmail, id, m.payload, body.html);
+    // ★ (2026-12-09) lazyImg=1이면 본문 이미지를 넣지 않고 목록만 돌려준다 — 이미지 많은 메일이 몇 MB가 되어
+    //   받는 도중 끊기면 "본문을 불러오는 중"에서 멈추던 문제. 글자를 먼저 보여주고 이미지는 화면에서 따로 받는다.
+    //   (lazyImg 없이 부르는 예전 화면은 그대로 이미지까지 넣어서 보냄)
+    let inlineImages = [];
+    if (body.html && String(p.lazyImg || '') === '1') {
+      if (body.html.indexOf('cid:') !== -1) {
+        inlineImages = extractInlineImageParts(m.payload).filter((part) => body.html.indexOf('cid:' + part.cid) !== -1);
+      }
+    } else if (body.html) {
+      body.html = await inlineCidImages(gmail, id, m.payload, body.html);
+    }
     // 헤더 이름 대소문자가 메일마다 달라서(Message-ID / Message-Id 등) 대소문자 무시하고 찾는다
     const hv = (name) => { const k = Object.keys(h).find((x) => x.toLowerCase() === name.toLowerCase()); return k ? h[k] : ''; };
     return {
@@ -305,7 +315,7 @@ async function getGmailMessage(p) {
         id, from: h.From || '', to: h.To || '', cc: h.Cc || '',
         subject: h.Subject || '(제목없음)', date: h.Date || '',
         body: body.html || body.text || '', isHtml: !!body.html,
-        attachments,
+        attachments, inlineImages,
         // ★ (2026-09-30) 답장이 같은 대화(스레드)로 이어지고 회신 주소로 가도록
         threadId: m.threadId || '', messageId: hv('Message-ID'), references: hv('References'), replyTo: hv('Reply-To'),
       },
