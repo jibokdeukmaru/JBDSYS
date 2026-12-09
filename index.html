@@ -4651,6 +4651,21 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
     #floorplanTab .fpc-layers label { display:flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     #floorplanTab .fpc-layers label small { color:#aaa; }
     #floorplanTab .fpc-opt { display:flex; align-items:center; gap:6px; font-size:12px; color:#555; margin-top:6px; }
+    #floorplanTab .fpc-cat { border-bottom:1px solid #f1f1f1; padding:3px 0; }
+    #floorplanTab .fpc-cat-h { display:flex; align-items:center; gap:6px; font-size:12.5px; }
+    #floorplanTab .fpc-cat-h b { font-weight:700; color:#333; }
+    #floorplanTab .fpc-cat-h small { color:#aaa; font-size:11px; }
+    #floorplanTab .fpc-cat-h .fpc-bnd { margin-left:auto; display:flex; align-items:center; gap:3px; font-size:11px; color:#777; cursor:pointer; white-space:nowrap; }
+    #floorplanTab .fpc-cat-h button { border:none; background:none; color:#888; cursor:pointer; font-size:12px; padding:0 4px; min-height:0; }
+    #floorplanTab .fpc-cat-l { padding:2px 0 4px 20px; display:flex; flex-direction:column; gap:2px; }
+    #floorplanTab .fpc-lrow { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px; align-items:center; }
+    #floorplanTab .fpc-lrow select { height:22px; font-size:11px; padding:0 2px; border-radius:5px; width:auto; }
+    #floorplanTab .fpc-sub { display:flex; justify-content:space-between; align-items:baseline; font-size:12.5px; color:#666; margin-top:6px; font-variant-numeric:tabular-nums; }
+    #floorplanTab .fpc-sub.net { color:var(--brand-dark,#333); font-weight:800; font-size:14px; border-top:1px dashed #e5e5e5; padding-top:6px; }
+    #floorplanTab .fpc-hat { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:6px; align-items:center; font-size:12px; padding:3px 0; }
+    #floorplanTab .fpc-hat span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    #floorplanTab .fpc-hat .ar { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    #floorplanTab .fpc-hat button { min-height:24px; height:24px; padding:0 8px; font-size:11.5px; }
     @media (max-width: 900px) {
       #floorplanTab .fpc-main { grid-template-columns:1fr; }
       #floorplanTab .fpc-canvas-wrap { height:58vh; }
@@ -4675,6 +4690,7 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
         <button type="button" class="fpc-btn" id="fpcBoxSel" title="켜 두면 화면을 끌 때 사각형으로 선택합니다. 사각형 안에 완전히 들어온 방을 한꺼번에 잡습니다 (PC는 Shift+드래그로도 됨)">드래그 선택</button>
         <button type="button" class="fpc-btn" data-fpc-mode="poly" title="모서리를 차례로 클릭해서 직접 그립니다">직접 그리기</button>
         <button type="button" class="fpc-btn" data-fpc-mode="wall" title="문 등 뚫린 곳을 선으로 막습니다 (두 점 클릭)">막기 선</button>
+        <button type="button" class="fpc-btn" data-fpc-mode="fur" title="가구 시공면적에 넣을 가구를 고릅니다 (가구를 눌러 넣기/빼기)">가구 지정</button>
         <select id="fpcUnit" title="도면 단위"></select>
         <button type="button" class="fpc-btn" id="fpcFit">전체 보기</button>
         <button type="button" class="fpc-btn" id="fpcNew">다른 파일</button>
@@ -4694,16 +4710,22 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
           <div class="fpc-box">
             <h4>측정 목록</h4>
             <div class="fpc-items" id="fpcItems"></div>
-            <div class="fpc-total"><span>합계</span><div style="text-align:right;"><b id="fpcTotalM2">0.00 ㎡</b><br><span id="fpcTotalPy">0.00 평</span></div></div>
+            <div class="fpc-total"><span>바닥 총면적</span><div style="text-align:right;"><b id="fpcTotalM2">0.00 ㎡</b><br><span id="fpcTotalPy">0.00 평</span></div></div>
+            <div class="fpc-sub"><span>가구 시공면적</span><span id="fpcFurTot">0.00㎡ · 0.00평</span></div>
+            <div class="fpc-sub net"><span>마루 시공면적 (총 − 가구)</span><span id="fpcNetTot">0.00㎡ · 0.00평</span></div>
             <div style="display:grid; grid-template-columns:1fr auto; gap:6px; margin-top:10px;">
               <button type="button" class="fpc-btn primary" id="fpcSend" style="min-height:38px;">견적 계산기로 보내기</button>
               <button type="button" class="fpc-btn" id="fpcClear" style="min-height:38px;">비우기</button>
             </div>
           </div>
+          <div class="fpc-box" id="fpcHatBox" style="display:none;">
+            <h4>바닥마감 해치 면적 <small style="font-weight:400;color:#aaa;">도면에 칠해진 마감 범위 그대로 (패턴별)</small></h4>
+            <div id="fpcHatList"></div>
+          </div>
           <div class="fpc-box">
-            <h4>레이어 <small style="font-weight:400;color:#aaa;">가구·치수 레이어를 끄면 영역이 더 잘 잡힙니다</small></h4>
-            <div class="fpc-layers" id="fpcLayers"></div>
-            <label class="fpc-opt"><input type="checkbox" id="fpcHoles" checked> 방 안의 가구·기둥 자리도 면적에 포함</label>
+            <h4>레이어 <small style="font-weight:400;color:#aaa;">묶음 체크로 한 번에 켜고 끕니다 · '방 나눔'이 켜진 묶음의 선만 방 경계로 씁니다</small></h4>
+            <div class="fpc-layers" id="fpcLayers" style="max-height:320px;"></div>
+            <label class="fpc-opt"><input type="checkbox" id="fpcHoles" checked> 방 안의 기둥 등 닫힌 자리도 면적에 포함</label>
             <label class="fpc-opt"><input type="checkbox" id="fpcTexts" checked> 글자 표시</label>
           </div>
         </div>
@@ -19332,7 +19354,13 @@ async function _ivRenderUnsettledView(body, flags) {
     snapGrid: null, snapCell: 1,
     paths: null,      // 레이어별 Path2D 캐시
     hover: null,      // 마우스 위치(월드) + 스냅 여부
-    fileName: ''
+    fileName: '',
+    cat: {},          // 레이어 → 묶음(wall/door/floor/fur/ceil/note/etc)
+    catBnd: {},       // 묶음 → 방 나눔(경계)으로 쓸지
+    catOpen: {},      // 레이어 목록 펼침
+    hatches: [],      // 해치 { layer, pat, loops:[pts], areaDU }
+    furOff: new Set(),// 가구 지정에서 뺀 가구(블록 단위 key)
+    pathsN: null      // 경계가 아닌(흐리게 보이는) 선
   };
 
   // ── 외부 라이브러리 로드 ──
@@ -19422,11 +19450,21 @@ async function _ivRenderUnsettledView(body, flags) {
 
   // ── DWG 읽기 ──
   async function readDwg(buf) {
-    const { lib, mod } = await loadLibreDwg();
-    const data = lib.dwg_read_data(buf, mod.Dwg_File_Type ? mod.Dwg_File_Type.DWG : 0);
-    if (!data) throw new Error('DWG 파일을 해석하지 못했습니다.');
+    // 같은 변환기로 두 번째 DWG를 읽으면 'null function' 오류가 나는 경우가 있어(변환기 내부 상태가 남음),
+    // 실패하면 변환기를 새로 만들어 한 번 더 읽는다(2026-12-09).
     let db;
-    try { db = lib.convert(data); } finally { try { lib.dwg_free(data); } catch (_) {} }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const { lib, mod } = await loadLibreDwg();
+        const data = lib.dwg_read_data(buf.slice(0), mod.Dwg_File_Type ? mod.Dwg_File_Type.DWG : 0);
+        if (!data) throw new Error('DWG 파일을 해석하지 못했습니다.');
+        try { db = lib.convert(data); } finally { try { lib.dwg_free(data); } catch (_) {} }
+        break;
+      } catch (err) {
+        _dwgLoading = null;
+        if (attempt) throw err;
+      }
+    }
     const blocks = {};
     ((db.tables && db.tables.BLOCK_RECORD && db.tables.BLOCK_RECORD.entries) || []).forEach(b => {
       blocks[b.name] = { base: b.basePoint || { x: 0, y: 0 }, entities: b.entities || [] };
@@ -19503,16 +19541,28 @@ async function _ivRenderUnsettledView(body, flags) {
       .replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/\s+/g, ' ').trim();
   }
 
+  // 해치 경계의 호. libredwg는 isCCW를 0/1 숫자로 준다 — 예전엔 '=== false'로만 비교해서 시계방향 호를
+  //   반대로 돌려 해치 모양·면적이 틀어졌다(2026-12-09 수정). 시계방향이면 각도가 뒤집혀 저장된다.
+  function hatchArc(ed) {
+    const T = Math.PI * 2, ccw = !(ed.isCCW === false || ed.isCCW === 0);
+    let s0, sw;
+    if (ccw) { s0 = ed.startAngle; sw = ed.endAngle - ed.startAngle; }
+    else { s0 = -ed.startAngle; sw = -(ed.endAngle - ed.startAngle); }
+    if (Math.abs(Math.abs(sw) - T) > 1e-9) { sw %= T; if (ccw && sw <= 0) sw += T; if (!ccw && sw >= 0) sw -= T; }
+    return arcPts(ed.center.x, ed.center.y, ed.radius, s0, sw);
+  }
+
   function normalize(model) {
-    const prims = [], texts = [], counts = {};
+    const prims = [], texts = [], counts = {}, hatches = [];
+    let curG = 0, gSeq = 0;                  // 맨 위 블록 삽입 단위 번호(가구 지정 시 블록 통째로 넣고 빼기)
     const isDxf = model.src === 'dxf';
     const deg = isDxf ? Math.PI / 180 : 1;   // dxf-parser는 INSERT/TEXT 회전을 도(°)로, libredwg는 라디안으로 줌
     let budget = 400000;                     // 블록 중첩 폭주 방지
-    function add(layer, pts, closed, m) {
+    function add(layer, pts, closed, m, arc) {
       if (pts.length < 4) return;
       const o = new Array(pts.length);
       for (let i = 0; i < pts.length; i += 2) { const q = P(m, pts[i], pts[i + 1]); o[i] = q[0]; o[i + 1] = q[1]; }
-      prims.push({ layer, pts: o, closed: !!closed });
+      prims.push({ layer, pts: o, closed: !!closed, g: curG, arc: !!arc });
       counts[layer] = (counts[layer] || 0) + 1;
       budget--;
     }
@@ -19548,7 +19598,7 @@ async function _ivRenderUnsettledView(body, flags) {
         }
         case 'ARC': {
           let a1 = e.startAngle, a2 = e.endAngle; while (a2 < a1) a2 += Math.PI * 2;
-          add(layer, arcPts(e.center.x, e.center.y, e.radius, a1, a2 - a1), false, ocs(e, m));
+          add(layer, arcPts(e.center.x, e.center.y, e.radius, a1, a2 - a1), false, ocs(e, m), true);
           break;
         }
         case 'CIRCLE':
@@ -19576,16 +19626,21 @@ async function _ivRenderUnsettledView(body, flags) {
           break;
         }
         case 'HATCH': {
+          const mh = ocs(e, m), loops = [];
           (e.boundaryPaths || []).forEach(bp => {
-            if (bp.vertices) { add(layer, bulgePolyline(bp.vertices, true), true, ocs(e, m)); return; }
-            const pts = [];
-            (bp.edges || []).forEach(ed => {
-              if (ed.type === 1 && ed.start && ed.end) pts.push(ed.start.x, ed.start.y, ed.end.x, ed.end.y);
-              else if (ed.type === 2 && ed.center) { let a1 = ed.startAngle, a2 = ed.endAngle; if (ed.isCCW === false) { a1 = -ed.startAngle; a2 = -ed.endAngle; } while (a2 < a1) a2 += Math.PI * 2; let ap = arcPts(ed.center.x, ed.center.y, ed.radius, a1, a2 - a1); if (ed.isCCW === false) { const r = []; for (let i = 0; i < ap.length; i += 2) r.push(ap[i], -ap[i + 1] + 2 * ed.center.y); ap = r; } for (let i = 0; i < ap.length; i++) pts.push(ap[i]); }
+            let pts;
+            if (bp.vertices) pts = bulgePolyline(bp.vertices, true);
+            else {
+              pts = [];
+              (bp.edges || []).forEach(ed => {
+                if (ed.type === 1 && ed.start && ed.end) pts.push(ed.start.x, ed.start.y, ed.end.x, ed.end.y);
+                else if (ed.type === 2 && ed.center) { const ap = hatchArc(ed); for (let i = 0; i < ap.length; i++) pts.push(ap[i]); }
               else if (ed.type === 4 && ed.controlPoints) { const sp = deBoor(ed.degree || 3, ed.controlPoints, ed.knots, null, 40); for (let i = 0; i < sp.length; i++) pts.push(sp[i]); }
-            });
-            if (pts.length >= 6) add(layer, pts, true, ocs(e, m));
+              });
+            }
+            if (pts.length >= 6) { const n0 = prims.length; add(layer, pts, true, mh); if (prims.length > n0) loops.push(prims[prims.length - 1].pts); }
           });
+          if (loops.length) hatches.push({ layer, pat: String(e.patternName || ''), loops });
           break;
         }
         case 'TEXT': case 'ATTRIB': case 'MTEXT': {
@@ -19606,6 +19661,7 @@ async function _ivRenderUnsettledView(body, flags) {
         case 'INSERT': {
           const b = model.blocks[e.name];
           if (!b) break;
+          const topG = depth === 0; if (topG) curG = ++gSeq;
           const pos = e.position || e.insertionPoint || { x: 0, y: 0 };
           const sx = e.xScale == null ? 1 : e.xScale, sy = e.yScale == null ? 1 : e.yScale;
           const r = (e.rotation != null ? e.rotation * deg : (e.rotationAngle || 0));
@@ -19619,18 +19675,19 @@ async function _ivRenderUnsettledView(body, flags) {
             walk(b.entities, mm, layer, depth + 1);
           }
           (e.attribs || []).forEach(a => ent(Object.assign({}, a, { type: 'ATTRIB' }), m, a.layer || layer, depth));
+          if (topG) curG = 0;
           break;
         }
         default: break;   // 치수(DIMENSION)·지시선 등은 면적과 무관해 건너뜀
       }
     }
     walk(model.entities, I, '', 0);
-    return { prims, texts, counts };
+    return { prims, texts, counts, hatches };
   }
 
   // ── 모델 적재 ──
   function loadModel(model) {
-    const { prims, texts, counts } = normalize(model);
+    const { prims, texts, counts, hatches } = normalize(model);
     if (!prims.length) throw new Error('도면 안에서 선을 찾지 못했습니다(모형 공간이 비어 있음).');
     // 이상치(멀리 떨어진 점 하나 때문에 전체가 쪼그라드는 것) 제외한 범위: 2%~98% 분위
     const xs = [], ys = [];
@@ -19647,14 +19704,22 @@ async function _ivRenderUnsettledView(body, flags) {
     prims.forEach(p => { for (let k = 0; k < p.pts.length; k += 2) { p.pts[k] -= cx; p.pts[k + 1] -= cy; } });
     texts.forEach(t => { t.x -= cx; t.y -= cy; });
     S.prims = prims; S.texts = texts;
+    (hatches || []).forEach(ht => { ht.areaDU = loopsArea(ht.loops); });
     S.bbox = { x0: x0 - cx, x1: x1 - cx, y0: y0 - cy, y1: y1 - cy };
     // 레이어
-    S.layers = {}; S.hidden = new Set();
+    S.layers = {}; S.hidden = new Set(); S.cat = {}; S.catOpen = {}; S.furOff = new Set(); S._fur = null;
+    const ov = loadCatOverride();
     Object.keys(counts).sort((a, b) => a.localeCompare(b)).forEach(n => {
       const off = !!(model.layerTable[n] && model.layerTable[n].off);
       S.layers[n] = { count: counts[n] };
-      if (off || /^(DEFPOINTS)$/i.test(n)) S.hidden.add(n);
+      S.cat[n] = ov[n] || guessCat(n);
+      // 천장 묶음은 처음부터 끔(바닥 면적에 필요 없음)
+      if (off || /^(DEFPOINTS)$/i.test(n) || S.cat[n] === 'ceil') S.hidden.add(n);
     });
+    S.catBnd = {}; CATS.forEach(c => { S.catBnd[c.id] = c.bnd; });
+    // 레이어 이름이 표준이 아니라 벽을 못 찾으면 예전처럼 '기타' 선도 방 나눔에 쓴다
+    if (prims.filter(p => S.cat[p.layer] === 'wall').length < 50) S.catBnd.etc = true;
+    S.hatches = hatches || [];   // 해치 경계는 prims와 같은 배열이라 아래 원점 이동이 함께 반영됨
     // 단위: 헤더 $INSUNITS, 없으면 도면 크기로 추정(한국 건축도면은 대부분 mm)
     const w = Math.max(x1 - x0, y1 - y0);
     let auto = UNIT_M[model.insunits] ? model.insunits : 0;
@@ -19665,6 +19730,7 @@ async function _ivRenderUnsettledView(body, flags) {
     buildSnapGrid();
     buildLayerList();
     buildPaths();
+    renderHatches();
     renderItems();
     resize(); fitView();
     setMode('fill');
@@ -19677,32 +19743,105 @@ async function _ivRenderUnsettledView(body, flags) {
     sel.innerHTML = [4, 5, 6, 1].map(c => `<option value="${c}">단위: ${UNIT_LABEL[c]}${c === S.unitAuto ? ' (자동)' : ''}</option>`).join('');
     sel.value = String(S.unitCode);
   }
-  $('fpcUnit').addEventListener('change', () => { S.unitCode = Number($('fpcUnit').value) || 4; renderItems(); draw(); });
+  $('fpcUnit').addEventListener('change', () => { S.unitCode = Number($('fpcUnit').value) || 4; S._fur = null; recalcFur(); renderHatches(); renderItems(); draw(); });
   const unitM = () => UNIT_M[S.unitCode] || 0.001;
+
+  // ── 레이어 묶음(2026-12-09) ──
+  //  레이어 이름으로 벽/문·창/바닥마감/가구/천장/치수·글자/기타로 나눈다(국내 도면 관례: I-FL 바닥, I-CE 천장, FUR 가구, WALL 벽).
+  //  '방 나눔'이 켜진 묶음의 선만 영역 클릭·드래그 선택의 경계로 쓴다 → 가구·치수·천장 선 때문에 방이 잘게 쪼개지지 않는다.
+  //  잘못 분류된 레이어는 목록에서 묶음을 바꿀 수 있고, 바꾼 값은 이 PC에 기억된다(다음 도면에도 같은 이름이면 적용).
+  const CATS = [
+    { id: 'wall', label: '벽·기둥', bnd: true },
+    { id: 'door', label: '문·창·계단', bnd: true },
+    { id: 'floor', label: '바닥마감', bnd: false },
+    { id: 'fur', label: '가구', bnd: false },
+    { id: 'ceil', label: '천장', bnd: false },
+    { id: 'note', label: '치수·글자', bnd: false },
+    { id: 'etc', label: '기타', bnd: false }
+  ];
+  function guessCat(n) {
+    const s = String(n || '');
+    if (/(^|[^A-Z])(CE|CL|RCP|CLG)([^A-Z]|$)|CEIL|LIGHT|조명|천장|천정|SP헤드|스프링|감지기|소방|SPEAKER|디퓨|DIFFU/i.test(s)) return 'ceil';
+    if (/HUMAN|PEOPLE|사람|인물|TREE|나무|조경|LAND|^LX-|(^|-)CAR($|-)|주차|PARK|OUTLET|콘센트|ELEC|전기|PIPE|배관|PLUMB|(^|-)EL-/i.test(s)) return 'etc';
+    if (/DIM|치수|TEXT|TXT|TEX\d|문자|글자|SYM|LEAD|BUBBLE|LEVEL|(^|-)CEN($|\d|-)|KEY|(^|-)TOL($|-)|FORM|(^|-)SHT|SHEET|PAPER|DEFPOINT|NOTE|면적표시|AREA|WIPE|GRID|AXIS|TITLE|(^|-)MV($|-)/i.test(s)) return 'note';
+    if (/FUR|가구|COUNTER|SHOWCASE|KITCHEN|주방|BATH|위생|SINK|TOILET|(^|_)EQ\d|붙박이|수납|CABINET/i.test(s)) return 'fur';
+    if (/PA-?(HAT|PAT)|FLOOR|바닥|마루|TILE|타일|LVT|FL[-_ ]?(PAT|FIN)|FINISH/i.test(s)) return 'floor';
+    if (/DOOR|WIN|창호|OPEN|FRAME|RAIL|GLASS|유리|STAIR|계단|STBR|SHUTTER|SASH|^문|[-_ ]문/i.test(s)) return 'door';
+    if (/WALL|WAL\d|벽|COL|기둥|(^|-)CONC?($|\d|-)|STUD|BEAM|CORE|(^|-)COR($|\d)|HAT\d|(^|-)INS($|\d)|구조|PARTITION|칸막이|ALC/i.test(s)) return 'wall';
+    return 'etc';
+  }
+  function loadCatOverride() { try { return JSON.parse(localStorage.getItem('fpcLayerCat') || '{}') || {}; } catch (_) { return {}; } }
+  function saveCatOverride(name, cat) {
+    const o = loadCatOverride();
+    if (cat === guessCat(name)) delete o[name]; else o[name] = cat;
+    try { localStorage.setItem('fpcLayerCat', JSON.stringify(o)); } catch (_) {}
+  }
 
   function buildLayerList() {
     const box = $('fpcLayers');
     const names = Object.keys(S.layers);
-    box.innerHTML = names.map((n, i) => `<label title="${escHtml(n)}"><input type="checkbox" data-i="${i}" ${S.hidden.has(n) ? '' : 'checked'}> ${escHtml(n)} <small>${S.layers[n].count}</small></label>`).join('') || '<div class="fpc-empty">레이어 없음</div>';
-    box.querySelectorAll('input').forEach(cb => cb.addEventListener('change', () => {
-      const n = names[Number(cb.dataset.i)];
-      if (cb.checked) S.hidden.delete(n); else S.hidden.add(n);
-      buildPaths(); draw();
-    }));
+    const opts = CATS.map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+    box.innerHTML = CATS.map(c => {
+      const ls = names.map((n, i) => [n, i]).filter(([n]) => S.cat[n] === c.id);
+      if (!ls.length) return '';
+      const cnt = ls.reduce((s, [n]) => s + S.layers[n].count, 0);
+      return `<div class="fpc-cat" data-cat="${c.id}">
+        <div class="fpc-cat-h">
+          <input type="checkbox" data-cv="${c.id}" title="이 묶음 전체 켜기/끄기">
+          <b>${c.label}</b><small>${ls.length}개 · ${cnt}</small>
+          <label class="fpc-bnd" title="켜면 이 묶음의 선으로 방을 나눕니다(영역 클릭·드래그 선택)"><input type="checkbox" data-cb="${c.id}" ${S.catBnd[c.id] ? 'checked' : ''}> 방 나눔</label>
+          <button type="button" data-cx="${c.id}" title="레이어 펼치기">${S.catOpen[c.id] ? '▾' : '▸'}</button>
+        </div>
+        <div class="fpc-cat-l" style="display:${S.catOpen[c.id] ? 'flex' : 'none'};">
+          ${ls.map(([n, i]) => `<div class="fpc-lrow"><label title="${escHtml(n)}"><input type="checkbox" data-i="${i}" ${S.hidden.has(n) ? '' : 'checked'}> ${escHtml(n)} <small>${S.layers[n].count}</small></label>
+            <select data-s="${i}" title="묶음 바꾸기">${opts}</select></div>`).join('')}
+        </div>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('select[data-s]').forEach(sel => { sel.value = S.cat[names[Number(sel.dataset.s)]]; });
+    // 묶음 체크 상태(일부만 켜짐 = 중간 상태)
+    box.querySelectorAll('input[data-cv]').forEach(cb => {
+      const ls = names.filter(n => S.cat[n] === cb.dataset.cv);
+      const on = ls.filter(n => !S.hidden.has(n)).length;
+      cb.checked = on > 0; cb.indeterminate = on > 0 && on < ls.length;
+    });
+    const changed = () => { buildPaths(); recalcFur(); renderHatches(); renderItems(); draw(); };
+    box.onchange = e => {
+      const t = e.target;
+      if (t.dataset.i != null) { const n = names[Number(t.dataset.i)]; if (t.checked) S.hidden.delete(n); else S.hidden.add(n); changed(); buildLayerList(); }
+      else if (t.dataset.cv) { names.filter(n => S.cat[n] === t.dataset.cv).forEach(n => { if (t.checked) S.hidden.delete(n); else S.hidden.add(n); }); changed(); buildLayerList(); }
+      else if (t.dataset.cb) { S.catBnd[t.dataset.cb] = t.checked; changed(); }
+      else if (t.dataset.s != null) {
+        const n = names[Number(t.dataset.s)]; S.cat[n] = t.value; saveCatOverride(n, t.value);
+        S.catOpen[t.value] = true; changed(); buildLayerList();
+      }
+    };
+    box.onclick = e => {
+      const b = e.target.closest('button[data-cx]'); if (!b) return;
+      S.catOpen[b.dataset.cx] = !S.catOpen[b.dataset.cx]; buildLayerList();
+    };
   }
   function escHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
-  // 레이어 숨김을 반영한 Path2D (월드 좌표)
+  // 레이어 숨김·묶음을 반영한 Path2D (월드 좌표)
+  //  S.paths = 방 나눔(경계)에 쓰는 선(진하게), S.pathsN = 보이기만 하는 선(흐리게)
+  function isBnd(pr) {
+    const c = S.cat[pr.layer] || 'etc';
+    if (!S.catBnd[c]) return false;
+    if (c === 'door' && pr.arc) return false;   // 문 열림 호는 방을 쪼개기만 해서 경계에서 뺀다
+    return true;
+  }
   function buildPaths() {
-    const p = new Path2D();
+    const p = new Path2D(), q = new Path2D();
     for (const pr of S.prims) {
       if (S.hidden.has(pr.layer)) continue;
+      const t = isBnd(pr) ? p : q;
       const a = pr.pts;
-      p.moveTo(a[0], a[1]);
-      for (let k = 2; k < a.length; k += 2) p.lineTo(a[k], a[k + 1]);
-      if (pr.closed) p.closePath();
+      t.moveTo(a[0], a[1]);
+      for (let k = 2; k < a.length; k += 2) t.lineTo(a[k], a[k + 1]);
+      if (pr.closed) t.closePath();
     }
-    S.paths = p;
+    S.paths = p; S.pathsN = q; S._fur = null;
   }
 
   // 스냅용 격자 색인 (끝점·꼭짓점)
@@ -19773,12 +19912,29 @@ async function _ivRenderUnsettledView(body, flags) {
         ctx.globalAlpha = it.sel ? 0.45 : 0.25; ctx.fillStyle = it.color; ctx.fill(); ctx.globalAlpha = 1;
         ctx.lineWidth = 2 / v.s; ctx.strokeStyle = it.color; ctx.stroke();
       }
+      if (it.loops) {
+        ctx.beginPath(); loopsPath(ctx, it.loops);
+        ctx.globalAlpha = it.sel ? 0.45 : 0.25; ctx.fillStyle = it.color; ctx.fill('evenodd'); ctx.globalAlpha = 1;
+        ctx.lineWidth = 2 / v.s; ctx.strokeStyle = it.color; ctx.stroke();
+      }
     });
     ctx.globalAlpha = 1;
     // 도면 선
     ctx.setTransform(dpr * v.s, 0, 0, -dpr * v.s, dpr * v.ox, dpr * v.oy);
-    ctx.lineWidth = 1 / v.s; ctx.strokeStyle = '#3a3a3a'; ctx.lineJoin = 'round';
-    ctx.stroke(S.paths);
+    ctx.lineWidth = 1 / v.s; ctx.lineJoin = 'round';
+    if (S.pathsN) { ctx.strokeStyle = '#c4c4c4'; ctx.stroke(S.pathsN); }
+    ctx.strokeStyle = '#3a3a3a'; ctx.stroke(S.paths);
+    // 가구 시공면적에 넣은 가구(갈색) / 가구 지정 중에는 뺀 가구도 점선으로
+    const fps = furPolys();
+    if (fps.length && (S.mode === 'fur' || S.items.length)) {
+      for (const f of fps) {
+        const off = S.furOff.has(f.key);
+        if (off && S.mode !== 'fur') continue;
+        ctx.beginPath(); for (let k = 0; k < f.pts.length; k += 2) k ? ctx.lineTo(f.pts[k], f.pts[k + 1]) : ctx.moveTo(f.pts[k], f.pts[k + 1]); ctx.closePath();
+        if (!off) { ctx.fillStyle = 'rgba(150,95,40,.28)'; ctx.fill(); }
+        else { ctx.setLineDash([4 / v.s, 3 / v.s]); ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 1.2 / v.s; ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1 / v.s; }
+      }
+    }
     // 막기 선
     if (S.walls.length) {
       ctx.beginPath(); S.walls.forEach(w => { ctx.moveTo(w[0], w[1]); ctx.lineTo(w[2], w[3]); });
@@ -19837,6 +19993,7 @@ async function _ivRenderUnsettledView(body, flags) {
   const HINTS = {
     fill: '방 안쪽을 클릭하면 벽으로 둘러싸인 바닥면적을 잡습니다. 문 쪽이 뚫려 있어 안 잡히면 [막기 선]으로 막아 주세요. (휠: 확대/축소 · 끌기: 이동) · Shift+드래그 또는 [드래그 선택]: 사각형 안의 방 한꺼번에',
     poly: '방 모서리를 차례로 클릭하세요. 선 끝점에 자동으로 붙습니다. 첫 점을 다시 클릭하거나 [완료]·더블클릭·Enter로 마칩니다. (Shift: 수평/수직 고정)',
+    fur: '가구를 누르면 가구 시공면적에서 빼고(빨간 점선), 다시 누르면 넣습니다(갈색). 닫힌 외곽선으로 그려진 가구만 잡힙니다. 가구 레이어가 꺼져 있으면 안 보입니다.',
     wall: '뚫린 곳 양 끝을 클릭해서 막기 선을 긋습니다(빨간 선). 막기 선은 영역 클릭에만 쓰입니다. 잘못 그은 선은 그 위를 다시 클릭하면 지워집니다.'
   };
   function setHint(msg, warn) { const h = $('fpcHint'); h.textContent = msg; h.style.color = warn ? '#c0392b' : '#555'; }
@@ -19935,6 +20092,7 @@ async function _ivRenderUnsettledView(body, flags) {
 
   function onTap(sx, sy, shift) {
     if (!S.paths) return;
+    if (S.mode === 'fur') { const [wx, wy] = toWorld(sx, sy); toggleFurAt(wx, wy); return; }
     if (S.mode === 'fill') {
       const [wx, wy] = toWorld(sx, sy);
       // ★ (2026-12-09) 이미 잡힌 영역을 다시 누르면 해제(목록에서 삭제)
@@ -20141,6 +20299,7 @@ async function _ivRenderUnsettledView(body, flags) {
       if (x < 0 || y < 0 || x >= k.img.width || y >= k.img.height) return false;
       if (!k._a) k._a = k.img.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, k.img.width, k.img.height).data;
       return k._a[(y * k.img.width + x) * 4 + 3] > 0; }
+    if (it.loops) return loopsContain(it.loops, p[0], p[1]);
     return it.poly ? pointInPoly(p, it.poly) : false;
   }
   async function boxFill(ax, ay, bx, by) {
@@ -20232,6 +20391,7 @@ async function _ivRenderUnsettledView(body, flags) {
   function addItem(it, quiet) {
     it.id = ++S.seq; it.sign = 1;
     if (!it.color) it.color = COLORS[(it.id - 1) % COLORS.length];
+    it.furDU = calcFur(it);
     S.items.push(it); if (!quiet) { renderItems(); draw(); }
   }
   function renderItems() {
@@ -20242,14 +20402,16 @@ async function _ivRenderUnsettledView(body, flags) {
       return `<div class="fpc-item" data-id="${it.id}">
         <span class="dot" style="background:${it.color}"></span>
         <input type="text" value="${escHtml(it.name)}" data-act="name">
-        <span class="ar">${it.sign < 0 ? '−' : ''}${m2.toFixed(2)}㎡<small>${(m2 / PY_M2).toFixed(2)}평</small></span>
+        <span class="ar">${it.sign < 0 ? '−' : ''}${m2.toFixed(2)}㎡<small>${(m2 / PY_M2).toFixed(2)}평${it.furDU > 0 ? ' · 가구 ' + (it.furDU * u2).toFixed(2) : ''}</small></span>
         <button type="button" data-act="sign" class="${it.sign < 0 ? 'minus' : ''}" title="${it.sign < 0 ? '빼기(제외) → 더하기로 바꾸기' : '더하기 → 빼기(제외)로 바꾸기'}">${it.sign < 0 ? '−' : '+'}</button>
         <button type="button" data-act="del" title="삭제">×</button>
       </div>`;
     }).join('');
-    const tot = S.items.reduce((s, it) => s + it.sign * it.areaDU * u2, 0);
-    $('fpcTotalM2').textContent = tot.toFixed(2) + ' ㎡';
-    $('fpcTotalPy').textContent = (tot / PY_M2).toFixed(2) + ' 평';
+    const t = totals();
+    $('fpcTotalM2').textContent = t.tot.toFixed(2) + ' ㎡';
+    $('fpcTotalPy').textContent = (t.tot / PY_M2).toFixed(2) + ' 평';
+    $('fpcFurTot').textContent = (t.fur > 0 ? '− ' : '') + t.fur.toFixed(2) + '㎡ · ' + (t.fur / PY_M2).toFixed(2) + '평';
+    $('fpcNetTot').textContent = t.net.toFixed(2) + '㎡ · ' + (t.net / PY_M2).toFixed(2) + '평';
   }
   $('fpcItems').addEventListener('click', e => {
     const row = e.target.closest('.fpc-item'); if (!row) return;
@@ -20266,8 +20428,127 @@ async function _ivRenderUnsettledView(body, flags) {
   $('fpcItems').addEventListener('focusin', e => { const row = e.target.closest('.fpc-item'); S.items.forEach(i => i.sel = row && i.id === Number(row.dataset.id)); draw(); });
   $('fpcItems').addEventListener('focusout', () => { S.items.forEach(i => i.sel = false); draw(); });
   $('fpcClear').addEventListener('click', () => { S.items = []; S.walls = []; S.draft = []; renderItems(); draw(); });
+
+  // ── 합계: 바닥 총면적 / 가구 시공면적 / 마루 시공면적(총 − 가구) ──
+  function totals() {
+    const u2 = unitM() ** 2;
+    let tot = 0, fur = 0;
+    S.items.forEach(it => { tot += it.sign * it.areaDU * u2; fur += it.sign * (it.furDU || 0) * u2; });
+    return { tot, fur, net: tot - fur };
+  }
+
+  // ── 여러 고리(해치 경계) 도형: 짝홀(evenodd) 규칙 ──
+  function ringArea(a) { let s = 0; const n = a.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += a[2 * i] * a[2 * j + 1] - a[2 * j] * a[2 * i + 1]; } return s / 2; }
+  function ringContains(a, x, y) {
+    let c = false; const n = a.length / 2;
+    for (let i = 0, j = n - 1; i < n; j = i++) { const xi = a[2 * i], yi = a[2 * i + 1], xj = a[2 * j], yj = a[2 * j + 1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; }
+    return c;
+  }
+  function loopsContain(loops, x, y) { let c = false; for (const a of loops) if (ringContains(a, x, y)) c = !c; return c; }
+  // 바깥 고리는 더하고, 다른 고리 안에 들어 있는(구멍) 고리는 뺀다
+  function loopsArea(loops) {
+    let A = 0;
+    loops.forEach((a, i) => {
+      let d = 0; loops.forEach((b, k) => { if (k !== i && ringContains(b, a[0], a[1])) d++; });
+      A += (d % 2 ? -1 : 1) * Math.abs(ringArea(a));
+    });
+    return Math.max(0, A);
+  }
+  function loopsPath(c, loops) { loops.forEach(a => { c.moveTo(a[0], a[1]); for (let k = 2; k < a.length; k += 2) c.lineTo(a[k], a[k + 1]); c.closePath(); }); }
+
+  // ── 가구 시공면적(2026-12-09) ──
+  //  '가구' 묶음(켜진 레이어)의 닫힌 외곽선 = 가구 자리. 블록으로 들어간 가구는 블록 하나가 한 덩어리(가구 지정에서 통째로 넣고 뺌).
+  //  측정한 영역마다 그 안에 들어간 가구 자리를 그림으로 겹쳐 세서(겹친 가구는 한 번만) 가구 시공면적으로 잡는다.
+  function furPolys() {
+    if (S._fur) return S._fur;
+    const out = [];
+    if (!S.prims.length) return (S._fur = out);
+    const u2 = unitM() ** 2;
+    S.prims.forEach((pr, i) => {
+      if (S.cat[pr.layer] !== 'fur' || S.hidden.has(pr.layer)) return;
+      const a = pr.pts; if (a.length < 6) return;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (let k = 0; k < a.length; k += 2) { if (a[k] < x0) x0 = a[k]; if (a[k] > x1) x1 = a[k]; if (a[k + 1] < y0) y0 = a[k + 1]; if (a[k + 1] > y1) y1 = a[k + 1]; }
+      const span = Math.max(x1 - x0, y1 - y0);
+      const closed = pr.closed || Math.hypot(a[0] - a[a.length - 2], a[1] - a[a.length - 1]) <= span * 0.002;
+      if (!closed) return;
+      const area = Math.abs(ringArea(a));
+      if (area * u2 < 0.05) return;       // 손잡이·기호 같은 작은 도형 제외
+      out.push({ key: pr.g ? 'g' + pr.g : 'p' + i, pts: a, area, x0, y0, x1, y1 });
+    });
+    return (S._fur = out);
+  }
+  function itemBBox(it) {
+    if (it.mask) { const k = it.mask; return { x0: k.x0, x1: k.x0 + k.img.width * k.px, y0: k.y1 - k.img.height * k.px, y1: k.y1 }; }
+    const pts = it.loops ? it.loops.flat() : (it.poly || []).flat();
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let k = 0; k < pts.length; k += 2) { if (pts[k] < x0) x0 = pts[k]; if (pts[k] > x1) x1 = pts[k]; if (pts[k + 1] < y0) y0 = pts[k + 1]; if (pts[k + 1] > y1) y1 = pts[k + 1]; }
+    return { x0, y0, x1, y1 };
+  }
+  function calcFur(it) {
+    const b = itemBBox(it);
+    if (!isFinite(b.x0)) return 0;
+    const cand = furPolys().filter(f => !S.furOff.has(f.key) && f.x1 > b.x0 && f.x0 < b.x1 && f.y1 > b.y0 && f.y0 < b.y1 && f.area < it.areaDU * 0.95);
+    if (!cand.length) return 0;
+    const span = Math.max(b.x1 - b.x0, b.y1 - b.y0) || 1, px = span / 700;
+    const W = Math.max(4, Math.ceil((b.x1 - b.x0) / px) + 1), H = Math.max(4, Math.ceil((b.y1 - b.y0) / px) + 1);
+    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.setTransform(1 / px, 0, 0, -1 / px, -b.x0 / px, b.y1 / px); return [c, x]; };
+    const [, ra] = mk(), [, fa] = mk();
+    // 측정 영역
+    if (it.mask) { const k = it.mask; ra.save(); ra.translate(k.x0, k.y1); ra.scale(k.px, -k.px); ra.imageSmoothingEnabled = false; ra.drawImage(k.img, 0, 0); ra.restore(); }
+    else { ra.beginPath(); if (it.loops) loopsPath(ra, it.loops); else { it.poly.forEach((p, i) => i ? ra.lineTo(p[0], p[1]) : ra.moveTo(p[0], p[1])); ra.closePath(); } ra.fillStyle = '#000'; ra.fill('evenodd'); }
+    // 가구(하나씩 칠해서 겹친 곳은 한 번만)
+    fa.fillStyle = '#000';
+    cand.forEach(f => { fa.beginPath(); fa.moveTo(f.pts[0], f.pts[1]); for (let k = 2; k < f.pts.length; k += 2) fa.lineTo(f.pts[k], f.pts[k + 1]); fa.closePath(); fa.fill(); });
+    const A = ra.getImageData(0, 0, W, H).data, F = fa.getImageData(0, 0, W, H).data;
+    let n = 0; for (let k = 3; k < A.length; k += 4) if (A[k] > 127 && F[k] > 127) n++;
+    return n * px * px;
+  }
+  function recalcFur() { S.items.forEach(it => { it.furDU = calcFur(it); }); }
+  function toggleFurAt(wx, wy) {
+    const fps = furPolys();
+    if (!fps.length) { setHint('가구로 잡힌 닫힌 도형이 없습니다. 오른쪽 레이어에서 가구 묶음이 켜져 있는지, 가구 레이어가 맞게 분류됐는지 확인해 주세요.', true); return; }
+    let best = null;
+    for (const f of fps) if (wx >= f.x0 && wx <= f.x1 && wy >= f.y0 && wy <= f.y1 && ringContains(f.pts, wx, wy) && (!best || f.area < best.area)) best = f;
+    if (!best) { setHint('그 자리에는 가구가 없습니다. 가구 안쪽을 눌러 주세요.', true); return; }
+    const off = !S.furOff.has(best.key);
+    if (off) S.furOff.add(best.key); else S.furOff.delete(best.key);
+    recalcFur(); renderItems(); draw();
+    const sz = fps.filter(f => f.key === best.key).reduce((s, f) => Math.max(s, f.area), 0) * unitM() ** 2;
+    setHint(off ? `가구(${sz.toFixed(2)}㎡)를 가구 시공면적에서 뺐습니다. 다시 누르면 넣습니다.` : `가구(${sz.toFixed(2)}㎡)를 가구 시공면적에 넣었습니다.`);
+  }
+
+  // ── 바닥마감 해치 면적(2026-12-09) ──
+  //  '바닥마감' 묶음(켜진 레이어)의 해치를 레이어·패턴별로 묶어 정확한 면적(경계 그대로)을 보여 주고, [담기]로 측정 목록에 넣는다.
+  function hatchGroups() {
+    const u2 = unitM() ** 2, g = new Map();
+    S.hatches.forEach(ht => {
+      if (S.cat[ht.layer] !== 'floor' || S.hidden.has(ht.layer) || !(ht.areaDU > 0)) return;
+      const key = ht.layer + '|' + ht.pat;
+      let o = g.get(key); if (!o) g.set(key, o = { key, layer: ht.layer, pat: ht.pat, list: [], areaDU: 0 });
+      o.list.push(ht); o.areaDU += ht.areaDU;
+    });
+    return [...g.values()].filter(o => o.areaDU * u2 >= 0.1).sort((a, b) => b.areaDU - a.areaDU);
+  }
+  function renderHatches() {
+    const box = $('fpcHatBox'), list = $('fpcHatList'); if (!box) return;
+    const gs = hatchGroups(); const u2 = unitM() ** 2;
+    box.style.display = gs.length ? '' : 'none';
+    list.innerHTML = gs.map((o, i) => `<div class="fpc-hat"><span title="${escHtml(o.layer)}">${escHtml(o.pat === 'SOLID' ? '단색 채움' : (o.pat || '패턴 없음'))} <small style="color:#aaa;">${escHtml(o.layer)} · ${o.list.length}곳</small></span>
+      <span class="ar">${(o.areaDU * u2).toFixed(2)}㎡ · ${(o.areaDU * u2 / PY_M2).toFixed(2)}평</span>
+      <button type="button" class="fpc-btn" data-h="${i}">담기</button></div>`).join('');
+    list.onclick = e => {
+      const b = e.target.closest('button[data-h]'); if (!b) return;
+      const o = hatchGroups()[Number(b.dataset.h)]; if (!o) return;
+      const loops = o.list.flatMap(ht => ht.loops);
+      const bb = itemBBox({ loops });
+      addItem({ loops, areaDU: o.areaDU, cx: (bb.x0 + bb.x1) / 2, cy: (bb.y0 + bb.y1) / 2, name: o.pat === 'SOLID' ? o.layer : o.pat });
+      setHint(`바닥마감 해치 '${o.pat}' ${(o.areaDU * u2).toFixed(2)}㎡를 목록에 담았습니다.`);
+    };
+  }
+
   $('fpcSend').addEventListener('click', () => {
-    const tot = S.items.reduce((s, it) => s + it.sign * it.areaDU * unitM() ** 2, 0);
+    const tot = totals().net;   // 마루 시공면적(총 − 가구)을 보낸다
     if (!(tot > 0)) { setHint('보낼 면적이 없습니다. 먼저 방을 측정해 주세요.', true); return; }
     if (typeof setTab !== 'function' || !$('calcAreaInput')) return;
     setTab('calculatorTab');
@@ -20275,7 +20556,7 @@ async function _ivRenderUnsettledView(body, flags) {
     if (modeSel) { modeSel.value = 'sqm'; modeSel.dispatchEvent(new Event('change')); }
     const inp = $('calcAreaInput');
     inp.value = tot.toFixed(2); inp.dispatchEvent(new Event('input'));
-    toast(`면적 ${tot.toFixed(2)}㎡ (${(tot / PY_M2).toFixed(2)}평)를 견적 계산기에 넣었습니다`);
+    toast(`마루 시공면적 ${tot.toFixed(2)}㎡ (${(tot / PY_M2).toFixed(2)}평)를 견적 계산기에 넣었습니다`);
   });
 
   // 탭이 보일 때 캔버스 크기 맞추기
