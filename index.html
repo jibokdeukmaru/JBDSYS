@@ -17019,7 +17019,7 @@ function updateInvoiceScale() {
 
 // 담당자 기본값 = 로그인한 사람(2026-12-07). 첫 진입·초기화 때 칸이 비어 있을 때만 채운다.
 //   저장소 불러오기·임시저장 복원은 저장된 값을 그대로 쓴다(복원은 이 뒤에 비동기로 덮어씀).
-// (2026-12-08) 이름+직급을 띄어쓰기 없이 붙인다(예: 심현보주임). 임윤호 대표이사CEO는 다른 화면처럼 '대표'로 축약.
+// (2026-12-08) 이름+직급, (2026-12-09) 한 칸 띄어서(예: 심현보 주임). 임윤호 대표이사CEO는 다른 화면처럼 '대표'로 축약.
 function _invDefaultManagerName() {
     const u = window._currentUser || {};
     const name = String(u.name || '').trim();
@@ -17027,7 +17027,7 @@ function _invDefaultManagerName() {
     let title = String(u.title || '').trim();
     if (name === '임윤호') title = '대표';
     if (!title || name.endsWith(title)) return name;
-    return name + title;
+    return name + ' ' + title;
 }
 function _invFillDefaultManager() {
     const el = document.getElementById('invManager');
@@ -18263,10 +18263,11 @@ function _ivApplySnapshot(snap) {
                          : (it.product || String(it.qty || '').trim())));
         // 담당자가 기본값(로그인한 본인)뿐이면 빈 견적서로 본다 — 기본값만으로 임시본이 생기지 않게
         const defMgr = typeof _invDefaultManagerName === 'function' ? _invDefaultManagerName() : '';
-        // 12/08 이전 기본값(이름만)으로 저장된 임시본도 빈 견적서로 본다
+        // 예전 기본값(12/07 이름만, 12/08 띄어쓰기 없이 이름+직급)으로 저장된 임시본도 빈 견적서로 본다
         const defName = String((window._currentUser && window._currentUser.name) || '').trim();
+        const defMgrOld = defMgr.replace(/\s+/g, '');
         const anyText = ['billTo', 'workDate', 'site', 'manager', 'misc', 'depositAmount', 'interimAmount', 'titleEditText']
-            .some(k => { const v = String(s[k] || '').trim(); return v && !(k === 'manager' && (v === defMgr || v === defName)); });
+            .some(k => { const v = String(s[k] || '').trim(); return v && !(k === 'manager' && (v === defMgr || v === defName || v === defMgrOld)); });
         const remarks = String(s.remarksHtml || '').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
         return !anyItem && !anyText && !remarks;
     }
