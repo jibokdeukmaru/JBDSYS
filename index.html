@@ -23692,7 +23692,7 @@ if ('serviceWorker' in navigator) {
     if (!_emailAttachments.length) { el.innerHTML = ''; return; }
     el.innerHTML = _emailAttachments.map((f, i) => `
       <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:#FAF6EF;font-size:12px;">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_emFileIconSvg()}${_emEsc(f.name)} <span style="color:#aaa;">${_emFormatFileSize(f.size)}</span></span>
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_emFileIconSvg()}${_emEsc(f.name)} <span style="color:#aaa;">${_emFormatFileSize(f.size)}</span>${f.drive ? ' <span style="margin-left:6px;padding:1px 7px;border-radius:9px;background:#e8f0fe;color:#1a56b8;font-size:11px;">드라이브 링크로 전송</span>' : ''}</span>
         <button type="button" onclick="removeEmailAttach(${i})" style="border:none;background:none;color:#e74c3c;cursor:pointer;font-size:13px;flex-shrink:0;padding:0 4px;">✕</button>
       </div>`).join('');
   }
@@ -23702,11 +23702,49 @@ if ('serviceWorker' in navigator) {
     renderEmailAttachList();
   };
 
+  const _EM_DIRECT_ATTACH_MAX = 18 * 1024 * 1024;
+  function _emDirectAttachTotal() { return _emailAttachments.filter(f => !f.drive).reduce((s, f) => s + (f.size || 0), 0); }
+
+  // 큰 첨부 1개를 드라이브에 올리고 공유 링크를 받는다 — 파일은 브라우저 → 구글로 바로 올라가서 메일 서버 한도와 무관
+  async function _emUploadDriveAttach(f, email, onProgress) {
+    if (f.link) return f.link; // 발송 실패 후 다시 보낼 때 재업로드 안 함
+    const r1 = await fetch(window.GMAIL_CF_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'createAttachUpload', email, filename: f.name, mimeType: f.mimeType, size: f.size }) });
+    const d1 = await r1.json();
+    if (d1.status !== 'ok') throw new Error(d1.message || '업로드 준비 실패');
+    const uploaded = await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', d1.uploadUrl);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) { try { resolve(JSON.parse(xhr.responseText)); } catch (e) { reject(new Error('업로드 응답 오류')); } }
+        else reject(new Error('업로드 실패 (HTTP ' + xhr.status + ')'));
+      };
+      xhr.onerror = () => reject(new Error('업로드 중 네트워크 연결이 끊겼습니다.'));
+      xhr.send(f.file);
+    });
+    const r2 = await fetch(window.GMAIL_CF_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'finalizeAttachUpload', email, fileId: uploaded.id }) });
+    const d2 = await r2.json();
+    if (d2.status !== 'ok') throw new Error(d2.message || '공유 링크 생성 실패');
+    f.link = { name: d2.file.name, size: d2.file.size, url: d2.file.url };
+    return f.link;
+  }
+
   window.handleEmailFileSelect = async function(evt) {
     const files = Array.from(evt.target.files || []);
     if (!files.length) return;
     const msgEl = document.getElementById('emAttachMsg');
+    let toDrive = 0;
     for (const file of files) {
+      // ★ (2026-12-09) 메일에 직접 붙이는 첨부는 합계 18MB까지 — 넘으면 Gmail처럼 드라이브에 올리고 링크로 보낸다
+      //   (메일 서버 요청 한도 32MB·Gmail 첨부 한도 25MB 때문에 32MB zip이 "Failed to fetch"로 실패하던 문제)
+      if (_emDirectAttachTotal() + file.size > _EM_DIRECT_ATTACH_MAX) {
+        _emailAttachments.push({ name: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, drive: true, file });
+        renderEmailAttachList();
+        toDrive++;
+        continue;
+      }
       if (msgEl) msgEl.textContent = `첨부 중... (${file.name})`;
       try {
         const base64 = await new Promise((resolve, reject) => {
@@ -23721,7 +23759,10 @@ if ('serviceWorker' in navigator) {
         if (msgEl) msgEl.textContent = '첨부 오류: ' + e.message;
       }
     }
-    if (msgEl) { msgEl.textContent = '✔ 첨부 완료'; setTimeout(() => { msgEl.textContent = ''; }, 2000); }
+    if (msgEl) {
+      msgEl.textContent = toDrive ? '✔ 첨부 완료 — 용량이 커서 ' + toDrive + '개는 보낼 때 드라이브 링크로 전송됩니다' : '✔ 첨부 완료';
+      setTimeout(() => { msgEl.textContent = ''; }, toDrive ? 6000 : 2000);
+    }
     evt.target.value = ''; // 같은 파일 다시 선택 가능하게 초기화
   };
 
@@ -23817,7 +23858,7 @@ if ('serviceWorker' in navigator) {
     const msgEl = document.getElementById('emAttachMsg');
     let total = 0, skipped = 0;
     for (const att of msg.attachments) {
-      if (total + (att.size || 0) > 20 * 1024 * 1024) { skipped++; continue; }
+      if (_emDirectAttachTotal() + (att.size || 0) > _EM_DIRECT_ATTACH_MAX) { skipped++; continue; }
       if (msgEl) msgEl.textContent = `원본 첨부 불러오는 중... (${att.filename})`;
       try {
         const params = new URLSearchParams({ action: 'getGmailAttachment', email, id: msg.id, attachmentId: att.attachmentId });
@@ -23871,6 +23912,21 @@ if ('serviceWorker' in navigator) {
       const senderEmail   = _emMailbox(user);
       const senderCardUrl = user ? (user.cardUrl || '') : '';
 
+      // ★ (2026-12-09) 큰 첨부는 먼저 드라이브에 올려 링크를 받는다(진행률 표시)
+      const driveItems = _emailAttachments.filter(f => f.drive);
+      const driveLinks = [];
+      for (let di = 0; di < driveItems.length; di++) {
+        const f = driveItems[di];
+        const label = (driveItems.length > 1 ? `(${di + 1}/${driveItems.length}) ` : '') + f.name;
+        if (msgEl) msgEl.textContent = `드라이브에 올리는 중 ${label} 0%`;
+        try {
+          driveLinks.push(await _emUploadDriveAttach(f, senderEmail, (r) => { if (msgEl) msgEl.textContent = `드라이브에 올리는 중 ${label} ${Math.floor(r * 100)}%`; }));
+        } catch (e) {
+          throw new Error('대용량 첨부(' + f.name + ') 업로드 실패: ' + e.message);
+        }
+      }
+      if (driveItems.length && msgEl) msgEl.textContent = '발송 중...';
+
       // ★ 첨부파일(base64)은 URL 파라미터로 못 실어보내므로(용량 제한) POST로 전송.
       //   2026-08-14: Gmail 발송도 Cloud Function으로 이전.
       const res  = await fetch(`${window.GMAIL_CF_URL}`, {
@@ -23884,7 +23940,8 @@ if ('serviceWorker' in navigator) {
           threadId: _emReplyMeta ? _emReplyMeta.threadId : '',
           inReplyTo: _emReplyMeta ? _emReplyMeta.inReplyTo : '',
           references: _emReplyMeta ? _emReplyMeta.references : '',
-          attachments: _emailAttachments.map(f => ({ name: f.name, mimeType: f.mimeType, data: f.base64 }))
+          attachments: _emailAttachments.filter(f => !f.drive).map(f => ({ name: f.name, mimeType: f.mimeType, data: f.base64 })),
+          driveLinks
         })
       });
       const data = await res.json();
@@ -23911,7 +23968,11 @@ if ('serviceWorker' in navigator) {
         if (msgEl) { msgEl.textContent = '발송 실패: ' + (data.message||''); msgEl.style.color='#c0392b'; }
       }
     } catch(e) {
-      if (msgEl) { msgEl.textContent = '오류: ' + e.message; msgEl.style.color='#c0392b'; }
+      // "Failed to fetch" 같은 영문 브라우저 오류는 알아들을 수 있는 말로 바꿔 보여준다
+      const m = /failed to fetch|networkerror|load failed/i.test(e.message || '')
+        ? '서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 보내주세요.'
+        : (e.message || '알 수 없는 오류');
+      if (msgEl) { msgEl.textContent = '발송 실패: ' + m; msgEl.style.color='#c0392b'; }
     } finally {
       if (btnEl) btnEl.disabled = false;
     }

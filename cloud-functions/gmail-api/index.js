@@ -50,6 +50,111 @@ function gmailFullClientFor(email) {
   return client;
 }
 
+// ── (2026-12-09) 대용량 첨부 → 구글 드라이브 링크 ──
+// 메일 서버 요청 한도(32MB)와 Gmail 첨부 한도(25MB) 때문에 큰 파일은 메일에 직접 못 붙인다(Failed to fetch).
+// Gmail처럼 드라이브에 올리고 링크를 본문에 넣는다. 파일 자체는 브라우저가 구글로 바로 올리고(resumable 업로드),
+// 이 서버는 업로드 주소 발급과 "링크 있는 사람 보기" 공유 설정만 한다.
+// 서비스계정 "본인" 신원(직원 사칭 X)으로 공유 드라이브(ERP 자동백업, 서비스계정 = 콘텐츠 관리자)에 저장 → 관리콘솔 변경 불필요.
+const MAIL_ATTACH_DRIVE_ID = process.env.MAIL_ATTACH_DRIVE_ID || '0AIITN5GMStt7Uk9PVA';
+const MAIL_ATTACH_FOLDER_NAME = '메일 대용량첨부';
+const MAIL_ATTACH_KEEP_DAYS = 90;          // 이 기간이 지난 파일은 휴지통으로(링크 만료)
+const MAIL_ATTACH_MAX = 1024 * 1024 * 1024; // 1GB
+let _driveJwt = null;
+async function driveToken() {
+  if (!_driveJwt) _driveJwt = new googleAuth.JWT({ email: SA_EMAIL, key: SA_KEY, scopes: ['https://www.googleapis.com/auth/drive'] });
+  const t = await _driveJwt.getAccessToken();
+  return t.token;
+}
+async function driveJson(method, url, body, headers) {
+  const res = await fetch(url, {
+    method,
+    headers: Object.assign({ Authorization: 'Bearer ' + (await driveToken()) }, body ? { 'Content-Type': 'application/json; charset=UTF-8' } : {}, headers || {}),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    let msg = 'HTTP ' + res.status;
+    try { const j = await res.json(); msg = (j.error && j.error.message) || msg; } catch (_) {}
+    throw new Error('드라이브 오류: ' + msg);
+  }
+  return res;
+}
+const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
+let _attachFolderId = null;
+async function mailAttachFolderId() {
+  if (_attachFolderId) return _attachFolderId;
+  const q = "mimeType='application/vnd.google-apps.folder' and trashed=false and name='" + MAIL_ATTACH_FOLDER_NAME + "' and '" + MAIL_ATTACH_DRIVE_ID + "' in parents";
+  const list = await (await driveJson('GET', DRIVE_API + '?' + new URLSearchParams({
+    q, corpora: 'drive', driveId: MAIL_ATTACH_DRIVE_ID, includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', fields: 'files(id)',
+  }))).json();
+  if (list.files && list.files.length) { _attachFolderId = list.files[0].id; return _attachFolderId; }
+  const created = await (await driveJson('POST', DRIVE_API + '?supportsAllDrives=true&fields=id', {
+    name: MAIL_ATTACH_FOLDER_NAME, mimeType: 'application/vnd.google-apps.folder', parents: [MAIL_ATTACH_DRIVE_ID],
+  })).json();
+  _attachFolderId = created.id;
+  return _attachFolderId;
+}
+// 오래된 첨부 정리 — 인스턴스당 6시간에 한 번만, 발송 흐름은 기다리지 않음
+let _attachCleanupAt = 0;
+function cleanupOldMailAttach() {
+  if (Date.now() - _attachCleanupAt < 6 * 3600 * 1000) return;
+  _attachCleanupAt = Date.now();
+  (async () => {
+    const folder = await mailAttachFolderId();
+    const before = new Date(Date.now() - MAIL_ATTACH_KEEP_DAYS * 86400000).toISOString();
+    const list = await (await driveJson('GET', DRIVE_API + '?' + new URLSearchParams({
+      q: "'" + folder + "' in parents and trashed=false and createdTime < '" + before + "'",
+      corpora: 'drive', driveId: MAIL_ATTACH_DRIVE_ID, includeItemsFromAllDrives: 'true', supportsAllDrives: 'true', fields: 'files(id)', pageSize: '100',
+    }))).json();
+    for (const f of (list.files || [])) {
+      await driveJson('PATCH', DRIVE_API + '/' + f.id + '?supportsAllDrives=true', { trashed: true }).catch(() => {});
+    }
+  })().catch((e) => console.warn('메일첨부 정리 실패', e.message));
+}
+async function createAttachUpload(p, caller, origin) {
+  const name = String(p.filename || 'attachment').replace(/[\r\n"\\/]+/g, '_').slice(0, 200);
+  const mimeType = String(p.mimeType || 'application/octet-stream').slice(0, 100);
+  const size = Number(p.size) || 0;
+  if (size <= 0) return { status: 'error', message: '파일 크기 정보가 없습니다.' };
+  if (size > MAIL_ATTACH_MAX) return { status: 'error', message: '1GB가 넘는 파일은 보낼 수 없습니다.' };
+  const folder = await mailAttachFolderId();
+  const init = await driveJson('POST', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,name,size', {
+    name, mimeType, parents: [folder],
+    appProperties: { erpMailAttach: '1', by: caller.email },
+  }, {
+    'X-Upload-Content-Type': mimeType,
+    'X-Upload-Content-Length': String(size),
+    // 브라우저가 이 주소로 직접 올리므로 업로드 세션에 호출한 화면의 Origin을 알려줘야 CORS가 열린다
+    Origin: origin || 'https://sys.jibokdeukmaru.com',
+  });
+  const uploadUrl = init.headers.get('location');
+  if (!uploadUrl) return { status: 'error', message: '업로드 주소를 받지 못했습니다.' };
+  cleanupOldMailAttach();
+  return { status: 'ok', uploadUrl };
+}
+async function finalizeAttachUpload(p, caller) {
+  const fileId = String(p.fileId || '').trim();
+  if (!/^[\w-]{10,}$/.test(fileId)) return { status: 'error', message: '파일 id가 올바르지 않습니다.' };
+  const folder = await mailAttachFolderId();
+  const meta = await (await driveJson('GET', DRIVE_API + '/' + fileId + '?supportsAllDrives=true&fields=id,name,size,parents,appProperties')).json();
+  // 이 기능으로 본인이 올린 파일만 공유 설정 가능 (다른 드라이브 파일을 공개로 돌리는 데 악용 방지)
+  if (!(meta.parents || []).includes(folder) || !meta.appProperties || meta.appProperties.by !== caller.email) {
+    return { status: 'error', message: '공유할 수 없는 파일입니다.' };
+  }
+  await driveJson('POST', DRIVE_API + '/' + fileId + '/permissions?supportsAllDrives=true', { type: 'anyone', role: 'reader', allowFileDiscovery: false });
+  return { status: 'ok', file: { id: fileId, name: meta.name, size: Number(meta.size) || 0, url: 'https://drive.google.com/file/d/' + fileId + '/view?usp=sharing' } };
+}
+function _escHtml(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function _fmtSize(n) { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB'; }
+function driveLinksHtml(links) {
+  const ok = (Array.isArray(links) ? links : []).filter((l) => l && /^https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view\?usp=sharing$/.test(String(l.url || '')));
+  if (!ok.length) return '';
+  const until = new Date(Date.now() + MAIL_ATTACH_KEEP_DAYS * 86400000 + 9 * 3600000).toISOString().slice(0, 10);
+  return '<div style="margin-top:22px;padding:14px 16px;border:1px solid #e0d6ce;border-radius:8px;background:#FAF6EF;">' +
+    '<div style="font-size:13px;font-weight:bold;color:#5a4632;margin-bottom:8px;">대용량 첨부파일 (' + until + '까지 다운로드 가능)</div>' +
+    ok.map((l) => '<div style="font-size:13px;line-height:1.9;"><a href="' + _escHtml(l.url) + '" style="color:#8a5a2b;">' + _escHtml(l.name || '첨부파일') + '</a> <span style="color:#999;">' + _fmtSize(l.size) + '</span></div>').join('') +
+    '</div>';
+}
+
 function labelForFolder(folder) {
   switch (folder) {
     case 'sent': return 'SENT';
@@ -641,7 +746,7 @@ async function sendEmailFromERP(p) {
 
   const escapedBody = body.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const htmlBody = '<div style="font-family:Arial,\'Noto Sans KR\',sans-serif;max-width:640px;margin:0 auto;padding:32px 24px;background:#fff;border:1px solid #e0d6ce;border-radius:10px;">' +
-    '<div style="white-space:pre-line;font-size:14px;color:#1a1a1a;line-height:1.9;">' + escapedBody + '</div>' + imgTagsHtml + signature + '</div>';
+    '<div style="white-space:pre-line;font-size:14px;color:#1a1a1a;line-height:1.9;">' + escapedBody + '</div>' + imgTagsHtml + driveLinksHtml(p.driveLinks) + signature + '</div>';
 
   const senderDisplayName = senderName ? (senderName + (senderTitle ? ' ' + senderTitle : '') + ' | 지복득마루') : '지복득마루';
   const boundary = 'bnd_' + Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -795,6 +900,8 @@ exports.gmailApi = async (req, res) => {
       case 'blockSender': result = await blockSender(params); break;
       case 'listBlockedSenders': result = await listBlockedSenders(params); break;
       case 'unblockSender': result = await unblockSender(params); break;
+      case 'createAttachUpload': result = await createAttachUpload(params, caller, req.get('origin')); break;
+      case 'finalizeAttachUpload': result = await finalizeAttachUpload(params, caller); break;
       default: result = { status: 'error', message: '알 수 없는 action: ' + action };
     }
     res.json(result);
