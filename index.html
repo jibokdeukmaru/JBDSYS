@@ -4662,6 +4662,26 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
     #floorplanTab .fpc-lrow select { height:22px; font-size:11px; padding:0 2px; border-radius:5px; width:auto; }
     #floorplanTab .fpc-sub { display:flex; justify-content:space-between; align-items:baseline; font-size:12.5px; color:#666; margin-top:6px; font-variant-numeric:tabular-nums; }
     #floorplanTab .fpc-sub.net { color:var(--brand-dark,#333); font-weight:800; font-size:14px; border-top:1px dashed #e5e5e5; padding-top:6px; }
+    #floorplanTab .fpc-tree { display:flex; flex-direction:column; max-height:48vh; overflow:auto; }
+    #floorplanTab .fpc-tree input[type=checkbox] { width:auto; margin:0; }
+    #floorplanTab .fpc-tc { border-bottom:1px solid #f1f1f1; padding:5px 0; }
+    #floorplanTab .fpc-tc-h { display:flex; align-items:center; gap:6px; font-size:13.5px; }
+    #floorplanTab .fpc-tc-h b { cursor:pointer; color:#333; }
+    #floorplanTab .fpc-tc-h small { color:#aaa; font-size:11px; }
+    #floorplanTab .fpc-tc-h .ar { margin-left:auto; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    #floorplanTab .fpc-tc-h .tg { border:none; background:none; color:#888; cursor:pointer; font-size:12px; padding:0 2px; min-height:0; }
+    #floorplanTab .fpc-tc-l { flex-direction:column; gap:1px; padding:4px 0 2px 20px; }
+    #floorplanTab .fpc-ti { display:grid; grid-template-columns:14px 10px minmax(0,1fr) auto 20px; align-items:center; gap:6px; font-size:12.5px; padding:3px 4px; border-radius:6px; }
+    #floorplanTab .fpc-ti:hover { background:#f3f6fa; }
+    #floorplanTab .fpc-ti.off .nm, #floorplanTab .fpc-ti.off .ar { color:#b0b0b0; }
+    #floorplanTab .fpc-ti .dot { width:10px; height:10px; border-radius:3px; }
+    #floorplanTab .fpc-ti .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.3; }
+    #floorplanTab .fpc-ti .nm small { display:block; color:#999; font-size:11px; overflow:hidden; text-overflow:ellipsis; }
+    #floorplanTab .fpc-ti .ar { font-variant-numeric:tabular-nums; white-space:nowrap; }
+    #floorplanTab .fpc-ti button { min-height:20px; height:20px; width:20px; padding:0; border:1px solid #ddd; border-radius:5px; background:#fff; color:#888; cursor:pointer; font-weight:800; }
+    #floorplanTab .fpc-adv summary { cursor:pointer; font-size:12.5px; font-weight:700; color:#666; }
+    #floorplanTab .fpc-adv-tools { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 6px; }
+    #floorplanTab .fpc-adv-note { font-size:11.5px; color:#999; margin:0 0 10px; line-height:1.5; }
     #floorplanTab .fpc-hat { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:6px; align-items:center; font-size:12px; padding:3px 0; }
     #floorplanTab .fpc-hat span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     #floorplanTab .fpc-hat .ar { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -4675,7 +4695,7 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
     <div class="fpc-head">
       <h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:7px;flex-shrink:0;"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h7v12M14 3v8h7"/></svg>도면 면적분석</h2>
     </div>
-    <p class="fpc-desc">업체에서 받은 CAD 도면(DWG·DXF)을 올리면 방을 클릭해서 바닥면적을 잽니다. 결과는 ㎡·평으로 합산되고 견적 계산기로 바로 보낼 수 있습니다.</p>
+    <p class="fpc-desc">업체에서 받은 CAD 도면(DWG·DXF)을 올리면 평면도 안의 마루·가구·기둥을 찾아 나눠 보여 줍니다. 체크한 것만 더해서 마루 면적(㎡·평)을 구하고, 견적 계산기로 바로 보낼 수 있습니다.</p>
 
     <div id="fpcDrop" class="fpc-drop">
       <b>클릭하거나 CAD 파일을 여기에 끌어다 놓으세요</b>
@@ -4686,11 +4706,8 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
     <div id="fpcWork" class="fpc-work">
       <div class="fpc-bar">
         <span class="fpc-file" id="fpcFileName"></span>
-        <button type="button" class="fpc-btn on" data-fpc-mode="fill" title="방 안쪽을 클릭하면 벽으로 둘러싸인 면적을 자동으로 잡습니다">영역 클릭</button>
-        <button type="button" class="fpc-btn" id="fpcBoxSel" title="켜 두면 화면을 끌 때 사각형으로 선택합니다. 사각형을 시공 범위로 보고 안쪽 바닥을 한꺼번에 잡습니다. 벽선이 끊겨 밖으로 이어진 바닥도 사각형 테두리까지 잡습니다 (PC는 Shift+드래그로도 됨)">드래그 선택</button>
-        <button type="button" class="fpc-btn" data-fpc-mode="poly" title="모서리를 차례로 클릭해서 직접 그립니다">직접 그리기</button>
-        <button type="button" class="fpc-btn" data-fpc-mode="wall" title="문 등 뚫린 곳을 선으로 막습니다 (두 점 클릭)">막기 선</button>
-        <button type="button" class="fpc-btn" data-fpc-mode="fur" title="가구 시공면적에 넣을 가구를 고릅니다 (가구를 눌러 넣기/빼기)">가구 지정</button>
+        <button type="button" class="fpc-btn" data-fpc-mode="region" title="도면 파일 안에서 마루 면적을 계산할 평면도 하나를 사각형으로 감쌉니다. 범위 밖의 시트·프레임·치수는 계산에서 빠집니다">평면도 선택</button>
+        <button type="button" class="fpc-btn on" data-fpc-mode="pick" title="도면에서 마루·가구·기둥을 눌러 면적에 넣고 뺍니다">마루 면적</button>
         <select id="fpcUnit" title="도면 단위"></select>
         <button type="button" class="fpc-btn" id="fpcFit">전체 보기</button>
         <button type="button" class="fpc-btn" id="fpcNew">다른 파일</button>
@@ -4708,26 +4725,28 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
         </div>
         <div class="fpc-side">
           <div class="fpc-box">
-            <h4>측정 목록</h4>
-            <div class="fpc-items" id="fpcItems"></div>
-            <div class="fpc-total"><span>바닥 총면적</span><div style="text-align:right;"><b id="fpcTotalM2">0.00 ㎡</b><br><span id="fpcTotalPy">0.00 평</span></div></div>
-            <div class="fpc-sub"><span>가구 시공면적</span><span id="fpcFurTot">0.00㎡ · 0.00평</span></div>
-            <div class="fpc-sub net"><span>마루 시공면적 (총 − 가구)</span><span id="fpcNetTot">0.00㎡ · 0.00평</span></div>
-            <div style="display:grid; grid-template-columns:1fr auto; gap:6px; margin-top:10px;">
-              <button type="button" class="fpc-btn primary" id="fpcSend" style="min-height:38px;">견적 계산기로 보내기</button>
-              <button type="button" class="fpc-btn" id="fpcClear" style="min-height:38px;">비우기</button>
+            <h4>마루 면적 <small style="font-weight:400;color:#aaa;">체크한 것만 더합니다 · 도면을 눌러도 넣고 뺍니다</small></h4>
+            <div class="fpc-tree" id="fpcTree"></div>
+            <div class="fpc-total"><span>마루 면적 합계</span><div style="text-align:right;"><b id="fpcTotalM2">—</b><br><span id="fpcTotalPy">—</span></div></div>
+            <div class="fpc-sub"><span>체크한 마루</span><span id="fpcFloorSum">—</span></div>
+            <div class="fpc-sub" title="체크한 가구·기둥 자리 중 마루에 안 들어 있던 부분은 더하고, 체크 해제한 가구·기둥 자리가 마루와 겹치면 뺍니다"><span>가구·기둥 자리 반영</span><span id="fpcFurAdj">—</span></div>
+            <button type="button" class="fpc-btn primary" id="fpcSend" style="min-height:38px; width:100%; margin-top:10px;">견적 계산기로 보내기</button>
+          </div>
+          <details class="fpc-box fpc-adv" id="fpcAdv">
+            <summary>고급 · 바닥 직접 잡기 · 레이어</summary>
+            <div class="fpc-adv-tools">
+              <button type="button" class="fpc-btn" data-fpc-mode="fill" title="방 안쪽을 클릭하면 벽으로 둘러싸인 면적을 자동으로 잡습니다">영역 클릭</button>
+              <button type="button" class="fpc-btn" id="fpcBoxSel" title="켜 두면 화면을 끌 때 사각형으로 선택합니다. 사각형을 시공 범위로 보고 안쪽 바닥을 한꺼번에 잡습니다 (PC는 Shift+드래그로도 됨)">드래그 선택</button>
+              <button type="button" class="fpc-btn" data-fpc-mode="poly" title="모서리를 차례로 클릭해서 직접 그립니다">직접 그리기</button>
+              <button type="button" class="fpc-btn" data-fpc-mode="wall" title="문 등 뚫린 곳을 선으로 막습니다 (두 점 클릭)">막기 선</button>
+              <button type="button" class="fpc-btn" id="fpcClear" title="직접 잡은 영역·막기 선·체크를 처음 상태로">초기화</button>
             </div>
-          </div>
-          <div class="fpc-box" id="fpcHatBox" style="display:none;">
-            <h4>바닥마감 해치 면적 <small style="font-weight:400;color:#aaa;">도면에 칠해진 마감 범위 그대로 (패턴별)</small></h4>
-            <div id="fpcHatList"></div>
-          </div>
-          <div class="fpc-box">
-            <h4>레이어 <small style="font-weight:400;color:#aaa;">묶음 체크로 한 번에 켜고 끕니다 · '방 나눔'이 켜진 묶음의 선만 방 경계로 씁니다</small></h4>
+            <p class="fpc-adv-note">해치가 없는 바닥은 여기서 직접 잡으면 '마루 &gt; 직접 잡은 영역'으로 들어갑니다. 막기 선은 해치 없는 방(정보없음)을 나눌 때도 쓰입니다. 끝나면 위의 [마루 면적]을 눌러 돌아가세요.</p>
+            <h4>레이어 <small style="font-weight:400;color:#aaa;">묶음 체크로 한 번에 켜고 끕니다 · 묶음을 바꾸면 마루·가구·기둥 분류도 다시 찾습니다</small></h4>
             <div class="fpc-layers" id="fpcLayers" style="max-height:320px;"></div>
-            <label class="fpc-opt"><input type="checkbox" id="fpcHoles" checked> 방 안의 기둥 등 닫힌 자리도 면적에 포함</label>
+            <label class="fpc-opt"><input type="checkbox" id="fpcHoles" checked> (영역 클릭) 방 안의 기둥 등 닫힌 자리도 면적에 포함</label>
             <label class="fpc-opt"><input type="checkbox" id="fpcTexts" checked> 글자 표시</label>
-          </div>
+          </details>
         </div>
       </div>
     </div>
@@ -19359,7 +19378,6 @@ async function _ivRenderUnsettledView(body, flags) {
     catBnd: {},       // 묶음 → 방 나눔(경계)으로 쓸지
     catOpen: {},      // 레이어 목록 펼침
     hatches: [],      // 해치 { layer, pat, loops:[pts], areaDU }
-    furOff: new Set(),// 가구 지정에서 뺀 가구(블록 단위 key)
     pathsN: null      // 경계가 아닌(흐리게 보이는) 선
   };
 
@@ -19536,7 +19554,7 @@ async function _ivRenderUnsettledView(body, flags) {
   }
   function cleanMText(s) {
     return String(s || '')
-      .replace(/\\[Pp]/g, ' ').replace(/\\[A-Za-z][^;\\{}]*;/g, '').replace(/\\[LlOoKk]/g, '')
+      .replace(/\\P/g, ' ').replace(/\\[A-Za-z][^;\\{}]*;/g, '').replace(/\\[LlOoKk]/g, '')
       .replace(/[{}]/g, '').replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
       .replace(/%%[cC]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/\s+/g, ' ').trim();
   }
@@ -19554,7 +19572,7 @@ async function _ivRenderUnsettledView(body, flags) {
 
   function normalize(model) {
     const prims = [], texts = [], counts = {}, hatches = [];
-    let curG = 0, gSeq = 0;                  // 맨 위 블록 삽입 단위 번호(가구 지정 시 블록 통째로 넣고 빼기)
+    let curG = 0, gSeq = 0; const gName = {};                  // 맨 위 블록 삽입 단위 번호(가구 지정 시 블록 통째로 넣고 빼기)
     const isDxf = model.src === 'dxf';
     const deg = isDxf ? Math.PI / 180 : 1;   // dxf-parser는 INSERT/TEXT 회전을 도(°)로, libredwg는 라디안으로 줌
     let budget = 400000;                     // 블록 중첩 폭주 방지
@@ -19661,7 +19679,7 @@ async function _ivRenderUnsettledView(body, flags) {
         case 'INSERT': {
           const b = model.blocks[e.name];
           if (!b) break;
-          const topG = depth === 0; if (topG) curG = ++gSeq;
+          const topG = depth === 0; if (topG) { curG = ++gSeq; gName[curG] = e.name; }
           const pos = e.position || e.insertionPoint || { x: 0, y: 0 };
           const sx = e.xScale == null ? 1 : e.xScale, sy = e.yScale == null ? 1 : e.yScale;
           const r = (e.rotation != null ? e.rotation * deg : (e.rotationAngle || 0));
@@ -19682,12 +19700,12 @@ async function _ivRenderUnsettledView(body, flags) {
       }
     }
     walk(model.entities, I, '', 0);
-    return { prims, texts, counts, hatches };
+    return { prims, texts, counts, hatches, gName };
   }
 
   // ── 모델 적재 ──
   function loadModel(model) {
-    const { prims, texts, counts, hatches } = normalize(model);
+    const { prims, texts, counts, hatches, gName } = normalize(model);
     if (!prims.length) throw new Error('도면 안에서 선을 찾지 못했습니다(모형 공간이 비어 있음).');
     // 이상치(멀리 떨어진 점 하나 때문에 전체가 쪼그라드는 것) 제외한 범위: 2%~98% 분위
     const xs = [], ys = [];
@@ -19703,11 +19721,12 @@ async function _ivRenderUnsettledView(body, flags) {
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     prims.forEach(p => { for (let k = 0; k < p.pts.length; k += 2) { p.pts[k] -= cx; p.pts[k + 1] -= cy; } });
     texts.forEach(t => { t.x -= cx; t.y -= cy; });
-    S.prims = prims; S.texts = texts;
+    S.prims = prims; S.texts = texts; S.gName = gName || {};
     (hatches || []).forEach(ht => { ht.areaDU = loopsArea(ht.loops); });
     S.bbox = { x0: x0 - cx, x1: x1 - cx, y0: y0 - cy, y1: y1 - cy };
     // 레이어
-    S.layers = {}; S.hidden = new Set(); S.cat = {}; S.catOpen = {}; S.furOff = new Set(); S._fur = null;
+    S.layers = {}; S.hidden = new Set(); S.cat = {}; S.catOpen = {};
+    S.region = null; S.an = null; S.chk = {}; S.hl = null; S.open = { floor: true };
     const ov = loadCatOverride();
     Object.keys(counts).sort((a, b) => a.localeCompare(b)).forEach(n => {
       const off = !!(model.layerTable[n] && model.layerTable[n].off);
@@ -19730,10 +19749,11 @@ async function _ivRenderUnsettledView(body, flags) {
     buildSnapGrid();
     buildLayerList();
     buildPaths();
-    renderHatches();
-    renderItems();
     resize(); fitView();
-    setMode('fill');
+    // 바닥마감 해치가 모인 곳을 평면도로 자동 선택, 없으면 사용자가 감싸게 한다
+    const ar = autoRegion();
+    if (ar) { setMode('pick'); setRegion(ar, true); setHint('바닥마감 해치가 모인 곳을 평면도로 골랐습니다(파란 점선). 다르면 [평면도 선택]으로 다시 감싸 주세요. · ' + HINTS.pick); }
+    else { setMode('region'); renderTree(); }
     const nT = texts.length;
     console.log(`[도면면적] 선 ${prims.length}개, 글자 ${nT}개, 레이어 ${Object.keys(counts).length}개, 단위 ${UNIT_LABEL[auto]}`);
   }
@@ -19743,7 +19763,7 @@ async function _ivRenderUnsettledView(body, flags) {
     sel.innerHTML = [4, 5, 6, 1].map(c => `<option value="${c}">단위: ${UNIT_LABEL[c]}${c === S.unitAuto ? ' (자동)' : ''}</option>`).join('');
     sel.value = String(S.unitCode);
   }
-  $('fpcUnit').addEventListener('change', () => { S.unitCode = Number($('fpcUnit').value) || 4; S._fur = null; recalcFur(); renderHatches(); renderItems(); draw(); });
+  $('fpcUnit').addEventListener('change', () => { S.unitCode = Number($('fpcUnit').value) || 4; analyzeSoon(); draw(); });
   const unitM = () => UNIT_M[S.unitCode] || 0.001;
 
   // ── 레이어 묶음(2026-12-09) ──
@@ -19805,7 +19825,7 @@ async function _ivRenderUnsettledView(body, flags) {
       const on = ls.filter(n => !S.hidden.has(n)).length;
       cb.checked = on > 0; cb.indeterminate = on > 0 && on < ls.length;
     });
-    const changed = () => { buildPaths(); recalcFur(); renderHatches(); renderItems(); draw(); };
+    const changed = () => { buildPaths(); analyzeSoon(); draw(); };
     box.onchange = e => {
       const t = e.target;
       if (t.dataset.i != null) { const n = names[Number(t.dataset.i)]; if (t.checked) S.hidden.delete(n); else S.hidden.add(n); changed(); buildLayerList(); }
@@ -19889,7 +19909,7 @@ async function _ivRenderUnsettledView(body, flags) {
     S.view.s = s; S.view.ox = W / 2 - s * (b.x0 + b.x1) / 2; S.view.oy = H / 2 + s * (b.y0 + b.y1) / 2;
     draw();
   }
-  $('fpcFit').addEventListener('click', fitView);
+  $('fpcFit').addEventListener('click', () => S.region ? fitRegion() : fitView());
   const toScreen = (x, y) => [x * S.view.s + S.view.ox, -y * S.view.s + S.view.oy];
   const toWorld = (sx, sy) => [(sx - S.view.ox) / S.view.s, -(sy - S.view.oy) / S.view.s];
 
@@ -19900,8 +19920,10 @@ async function _ivRenderUnsettledView(body, flags) {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (!S.paths) return;
-    // 측정 영역(채우기 마스크/다각형)
-    S.items.forEach(it => {
+    // 마루·가구·기둥 분류(체크 상태별 색)
+    drawAnalysis(ctx, v, dpr);
+    // 측정 영역(채우기 마스크/다각형) — 평면도 분석이 있으면 위 분류 그림에 함께 그려진다
+    if (!S.an) S.items.forEach(it => {
       ctx.setTransform(dpr * v.s, 0, 0, -dpr * v.s, dpr * v.ox, dpr * v.oy);
       if (it.mask) {
         ctx.save(); ctx.translate(it.mask.x0, it.mask.y1); ctx.scale(it.mask.px, -it.mask.px);
@@ -19924,17 +19946,6 @@ async function _ivRenderUnsettledView(body, flags) {
     ctx.lineWidth = 1 / v.s; ctx.lineJoin = 'round';
     if (S.pathsN) { ctx.strokeStyle = '#c4c4c4'; ctx.stroke(S.pathsN); }
     ctx.strokeStyle = '#3a3a3a'; ctx.stroke(S.paths);
-    // 가구 시공면적에 넣은 가구(갈색) / 가구 지정 중에는 뺀 가구도 점선으로
-    const fps = furPolys();
-    if (fps.length && (S.mode === 'fur' || S.items.length)) {
-      for (const f of fps) {
-        const off = S.furOff.has(f.key);
-        if (off && S.mode !== 'fur') continue;
-        ctx.beginPath(); for (let k = 0; k < f.pts.length; k += 2) k ? ctx.lineTo(f.pts[k], f.pts[k + 1]) : ctx.moveTo(f.pts[k], f.pts[k + 1]); ctx.closePath();
-        if (!off) { ctx.fillStyle = 'rgba(150,95,40,.28)'; ctx.fill(); }
-        else { ctx.setLineDash([4 / v.s, 3 / v.s]); ctx.strokeStyle = '#c0392b'; ctx.lineWidth = 1.2 / v.s; ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1 / v.s; }
-      }
-    }
     // 막기 선
     if (S.walls.length) {
       ctx.beginPath(); S.walls.forEach(w => { ctx.moveTo(w[0], w[1]); ctx.lineTo(w[2], w[3]); });
@@ -19958,6 +19969,8 @@ async function _ivRenderUnsettledView(body, flags) {
         ctx.fillText(t.s, 0, 0); ctx.restore();
       }
     }
+    // 평면도 범위 밖은 흐리게
+    drawRegion(ctx, v, dpr);
     // 측정 이름 라벨
     ctx.font = '700 12px sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
     S.items.forEach(it => {
@@ -19993,13 +20006,15 @@ async function _ivRenderUnsettledView(body, flags) {
   const HINTS = {
     fill: '방 안쪽을 클릭하면 벽으로 둘러싸인 바닥면적을 잡습니다. 문 쪽이 뚫려 있어 안 잡히면 [막기 선]으로 막아 주세요. (휠: 확대/축소 · 끌기: 이동) · Shift+드래그 또는 [드래그 선택]: 사각형(시공 범위) 안 바닥 한꺼번에',
     poly: '방 모서리를 차례로 클릭하세요. 선 끝점에 자동으로 붙습니다. 첫 점을 다시 클릭하거나 [완료]·더블클릭·Enter로 마칩니다. (Shift: 수평/수직 고정)',
-    fur: '가구를 누르면 가구 시공면적에서 빼고(빨간 점선), 다시 누르면 넣습니다(갈색). 닫힌 외곽선으로 그려진 가구만 잡힙니다. 가구 레이어가 꺼져 있으면 안 보입니다.',
+    pick: '도면에서 마루·가구·기둥을 누르면 면적에 넣고 뺍니다(색 = 포함, 회색 = 제외). 오른쪽 목록 체크로도 됩니다. (휠: 확대/축소 · 끌기: 이동)',
+    region: '마루 면적을 계산할 평면도 하나를 사각형으로 끌어 감싸 주세요. 범위 밖의 다른 시트·프레임·치수는 계산에서 빠집니다.',
     wall: '뚫린 곳 양 끝을 클릭해서 막기 선을 긋습니다(빨간 선). 막기 선은 영역 클릭에만 쓰입니다. 잘못 그은 선은 그 위를 다시 클릭하면 지워집니다.'
   };
   function setHint(msg, warn) { const h = $('fpcHint'); h.textContent = msg; h.style.color = warn ? '#c0392b' : '#555'; }
   function setMode(m) {
     S.mode = m; S.draft = [];
     if (m !== 'fill') { S.boxSel = false; $('fpcBoxSel').classList.remove('on'); }
+    if (m === 'fill' || m === 'poly' || m === 'wall') $('fpcAdv').open = true;
     document.querySelectorAll('#floorplanTab [data-fpc-mode]').forEach(b => b.classList.toggle('on', b.dataset.fpcMode === m));
     $('fpcDrawCtl').style.display = 'none';
     setHint(HINTS[m]); draw();
@@ -20026,7 +20041,7 @@ async function _ivRenderUnsettledView(body, flags) {
       pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: S.view.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, ox: S.view.ox, oy: S.view.oy };
       drag = null;
     } else drag = { x: e.offsetX, y: e.offsetY, ox: S.view.ox, oy: S.view.oy, moved: false, btn: e.button,
-                    box: !!S.paths && S.mode === 'fill' && e.button === 0 && (e.shiftKey || S.boxSel) };
+                    box: !!S.paths && e.button === 0 && (S.mode === 'region' || (S.mode === 'fill' && (e.shiftKey || S.boxSel))) };
     if (pinch && S.selBox) { S.selBox = null; draw(); }
   });
   canvas.addEventListener('pointermove', e => {
@@ -20055,6 +20070,7 @@ async function _ivRenderUnsettledView(body, flags) {
       const sb = S.selBox; S.selBox = null; draw();
       if (sb && e.type === 'pointerup' && Math.abs(sb[2] - sb[0]) > 8 && Math.abs(sb[3] - sb[1]) > 8) {
         const [ax, ay] = toWorld(sb[0], sb[1]), [bx, by] = toWorld(sb[2], sb[3]);
+        if (S.mode === 'region') { setRegion({ x0: Math.min(ax, bx), x1: Math.max(ax, bx), y0: Math.min(ay, by), y1: Math.max(ay, by) }); return; }
         setHint('영역 찾는 중...');
         setTimeout(() => boxFill(ax, ay, bx, by).catch(err => setHint('드래그 선택 중 오류: ' + (err && err.message || err), true)), 0);
       }
@@ -20092,7 +20108,8 @@ async function _ivRenderUnsettledView(body, flags) {
 
   function onTap(sx, sy, shift) {
     if (!S.paths) return;
-    if (S.mode === 'fur') { const [wx, wy] = toWorld(sx, sy); toggleFurAt(wx, wy); return; }
+    if (S.mode === 'pick') { const [wx, wy] = toWorld(sx, sy); pickAt(wx, wy); return; }
+    if (S.mode === 'region') { setHint('클릭이 아니라 끌어서 사각형으로 감싸 주세요.', true); return; }
     if (S.mode === 'fill') {
       const [wx, wy] = toWorld(sx, sy);
       // ★ (2026-12-09) 이미 잡힌 영역을 다시 누르면 해제(목록에서 삭제)
@@ -20110,11 +20127,11 @@ async function _ivRenderUnsettledView(body, flags) {
         // 기존 막기 선 위를 누르면 삭제
         const [wx, wy] = toWorld(sx, sy); const tol = 6 / S.view.s;
         const idx = S.walls.findIndex(w => segDist(wx, wy, w) < tol);
-        if (idx >= 0) { S.walls.splice(idx, 1); draw(); return; }
+        if (idx >= 0) { S.walls.splice(idx, 1); draw(); analyzeSoon(); return; }
         S.draft = [[p.x, p.y]];
       } else {
         const a = S.draft[0];
-        if (Math.hypot(p.x - a[0], p.y - a[1]) * S.view.s > 3) S.walls.push([a[0], a[1], p.x, p.y]);
+        if (Math.hypot(p.x - a[0], p.y - a[1]) * S.view.s > 3) { S.walls.push([a[0], a[1], p.x, p.y]); analyzeSoon(); }
         S.draft = [];
       }
       draw(); return;
@@ -20400,54 +20417,25 @@ async function _ivRenderUnsettledView(body, flags) {
   }
 
   // ── 측정 목록 ──
+  // ── 직접 잡은 영역(고급 도구: 영역 클릭·드래그 선택·직접 그리기) ──
+  //  잡은 영역은 '마루' 아래 소분류(직접 잡은 영역)로 들어가 체크로 넣고 뺀다.
   function addItem(it, quiet) {
-    it.id = ++S.seq; it.sign = 1;
+    it.id = ++S.seq;
     if (!it.color) it.color = COLORS[(it.id - 1) % COLORS.length];
-    it.furDU = calcFur(it);
-    S.items.push(it); if (!quiet) { renderItems(); draw(); }
+    S.items.push(it);
+    // 평면도를 아직 안 골랐으면 지금 보이는 화면을 평면도 범위로 삼는다(직접 잡은 영역이 목록에 보이도록)
+    if (!S.region) {
+      const [vx0, vy1] = toWorld(0, 0), [vx1, vy0] = toWorld(canvas._cssW, canvas._cssH);
+      S.region = { x0: Math.min(vx0, vx1), x1: Math.max(vx0, vx1), y0: Math.min(vy0, vy1), y1: Math.max(vy0, vy1) };
+      analyze(); return;
+    }
+    if (!quiet) { userMasks(); renderTree(); draw(); }
   }
-  function renderItems() {
-    const box = $('fpcItems'); const u2 = unitM() ** 2;
-    if (!S.items.length) box.innerHTML = '<div class="fpc-empty">방을 클릭하면 여기에 면적이 쌓입니다.</div>';
-    else box.innerHTML = S.items.map(it => {
-      const m2 = it.areaDU * u2;
-      return `<div class="fpc-item" data-id="${it.id}">
-        <span class="dot" style="background:${it.color}"></span>
-        <input type="text" value="${escHtml(it.name)}" data-act="name">
-        <span class="ar">${it.sign < 0 ? '−' : ''}${m2.toFixed(2)}㎡<small>${(m2 / PY_M2).toFixed(2)}평${it.furDU > 0 ? ' · 가구 ' + (it.furDU * u2).toFixed(2) : ''}${it.clipped ? ' · 범위에서 잘림' : ''}</small></span>
-        <button type="button" data-act="sign" class="${it.sign < 0 ? 'minus' : ''}" title="${it.sign < 0 ? '빼기(제외) → 더하기로 바꾸기' : '더하기 → 빼기(제외)로 바꾸기'}">${it.sign < 0 ? '−' : '+'}</button>
-        <button type="button" data-act="del" title="삭제">×</button>
-      </div>`;
-    }).join('');
-    const t = totals();
-    $('fpcTotalM2').textContent = t.tot.toFixed(2) + ' ㎡';
-    $('fpcTotalPy').textContent = (t.tot / PY_M2).toFixed(2) + ' 평';
-    $('fpcFurTot').textContent = (t.fur > 0 ? '− ' : '') + t.fur.toFixed(2) + '㎡ · ' + (t.fur / PY_M2).toFixed(2) + '평';
-    $('fpcNetTot').textContent = t.net.toFixed(2) + '㎡ · ' + (t.net / PY_M2).toFixed(2) + '평';
-  }
-  $('fpcItems').addEventListener('click', e => {
-    const row = e.target.closest('.fpc-item'); if (!row) return;
-    const it = S.items.find(i => i.id === Number(row.dataset.id)); if (!it) return;
-    const act = e.target.dataset.act;
-    if (act === 'del') { S.items = S.items.filter(i => i !== it); renderItems(); draw(); }
-    else if (act === 'sign') { it.sign = -it.sign; renderItems(); draw(); }
+  function renderItems() { userMasks(); renderTree(); }
+  $('fpcClear').addEventListener('click', () => {
+    S.items = []; S.walls = []; S.draft = []; S.chk = {};
+    analyzeSoon(); setHint('직접 잡은 영역·막기 선·체크를 모두 처음 상태로 되돌렸습니다.');
   });
-  $('fpcItems').addEventListener('input', e => {
-    if (e.target.dataset.act !== 'name') return;
-    const row = e.target.closest('.fpc-item'); const it = S.items.find(i => i.id === Number(row.dataset.id));
-    if (it) { it.name = e.target.value; draw(); }
-  });
-  $('fpcItems').addEventListener('focusin', e => { const row = e.target.closest('.fpc-item'); S.items.forEach(i => i.sel = row && i.id === Number(row.dataset.id)); draw(); });
-  $('fpcItems').addEventListener('focusout', () => { S.items.forEach(i => i.sel = false); draw(); });
-  $('fpcClear').addEventListener('click', () => { S.items = []; S.walls = []; S.draft = []; renderItems(); draw(); });
-
-  // ── 합계: 바닥 총면적 / 가구 시공면적 / 마루 시공면적(총 − 가구) ──
-  function totals() {
-    const u2 = unitM() ** 2;
-    let tot = 0, fur = 0;
-    S.items.forEach(it => { tot += it.sign * it.areaDU * u2; fur += it.sign * (it.furDU || 0) * u2; });
-    return { tot, fur, net: tot - fur };
-  }
 
   // ── 여러 고리(해치 경계) 도형: 짝홀(evenodd) 규칙 ──
   function ringArea(a) { let s = 0; const n = a.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; s += a[2 * i] * a[2 * j + 1] - a[2 * j] * a[2 * i + 1]; } return s / 2; }
@@ -20467,108 +20455,474 @@ async function _ivRenderUnsettledView(body, flags) {
     return Math.max(0, A);
   }
   function loopsPath(c, loops) { loops.forEach(a => { c.moveTo(a[0], a[1]); for (let k = 2; k < a.length; k += 2) c.lineTo(a[k], a[k + 1]); c.closePath(); }); }
-
-  // ── 가구 시공면적(2026-12-09) ──
-  //  '가구' 묶음(켜진 레이어)의 닫힌 외곽선 = 가구 자리. 블록으로 들어간 가구는 블록 하나가 한 덩어리(가구 지정에서 통째로 넣고 뺌).
-  //  측정한 영역마다 그 안에 들어간 가구 자리를 그림으로 겹쳐 세서(겹친 가구는 한 번만) 가구 시공면적으로 잡는다.
-  function furPolys() {
-    if (S._fur) return S._fur;
-    const out = [];
-    if (!S.prims.length) return (S._fur = out);
-    const u2 = unitM() ** 2;
-    S.prims.forEach((pr, i) => {
-      if (S.cat[pr.layer] !== 'fur' || S.hidden.has(pr.layer)) return;
-      const a = pr.pts; if (a.length < 6) return;
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-      for (let k = 0; k < a.length; k += 2) { if (a[k] < x0) x0 = a[k]; if (a[k] > x1) x1 = a[k]; if (a[k + 1] < y0) y0 = a[k + 1]; if (a[k + 1] > y1) y1 = a[k + 1]; }
-      const span = Math.max(x1 - x0, y1 - y0);
-      const closed = pr.closed || Math.hypot(a[0] - a[a.length - 2], a[1] - a[a.length - 1]) <= span * 0.002;
-      if (!closed) return;
-      const area = Math.abs(ringArea(a));
-      if (area * u2 < 0.05) return;       // 손잡이·기호 같은 작은 도형 제외
-      out.push({ key: pr.g ? 'g' + pr.g : 'p' + i, pts: a, area, x0, y0, x1, y1 });
-    });
-    return (S._fur = out);
-  }
-  function itemBBox(it) {
-    if (it.mask) { const k = it.mask; return { x0: k.x0, x1: k.x0 + k.img.width * k.px, y0: k.y1 - k.img.height * k.px, y1: k.y1 }; }
-    const pts = it.loops ? it.loops.flat() : (it.poly || []).flat();
+  function bboxOf(a) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (let k = 0; k < pts.length; k += 2) { if (pts[k] < x0) x0 = pts[k]; if (pts[k] > x1) x1 = pts[k]; if (pts[k + 1] < y0) y0 = pts[k + 1]; if (pts[k + 1] > y1) y1 = pts[k + 1]; }
+    for (let k = 0; k < a.length; k += 2) { if (a[k] < x0) x0 = a[k]; if (a[k] > x1) x1 = a[k]; if (a[k + 1] < y0) y0 = a[k + 1]; if (a[k + 1] > y1) y1 = a[k + 1]; }
     return { x0, y0, x1, y1 };
   }
-  function calcFur(it) {
-    const b = itemBBox(it);
-    if (!isFinite(b.x0)) return 0;
-    const cand = furPolys().filter(f => !S.furOff.has(f.key) && f.x1 > b.x0 && f.x0 < b.x1 && f.y1 > b.y0 && f.y0 < b.y1 && f.area < it.areaDU * 0.95);
-    if (!cand.length) return 0;
-    const span = Math.max(b.x1 - b.x0, b.y1 - b.y0) || 1, px = span / 700;
-    const W = Math.max(4, Math.ceil((b.x1 - b.x0) / px) + 1), H = Math.max(4, Math.ceil((b.y1 - b.y0) / px) + 1);
-    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.setTransform(1 / px, 0, 0, -1 / px, -b.x0 / px, b.y1 / px); return [c, x]; };
-    const [, ra] = mk(), [, fa] = mk();
-    // 측정 영역
-    if (it.mask) { const k = it.mask; ra.save(); ra.translate(k.x0, k.y1); ra.scale(k.px, -k.px); ra.imageSmoothingEnabled = false; ra.drawImage(k.img, 0, 0); ra.restore(); }
-    else { ra.beginPath(); if (it.loops) loopsPath(ra, it.loops); else { it.poly.forEach((p, i) => i ? ra.lineTo(p[0], p[1]) : ra.moveTo(p[0], p[1])); ra.closePath(); } ra.fillStyle = '#000'; ra.fill('evenodd'); }
-    // 가구(하나씩 칠해서 겹친 곳은 한 번만)
-    fa.fillStyle = '#000';
-    cand.forEach(f => { fa.beginPath(); fa.moveTo(f.pts[0], f.pts[1]); for (let k = 2; k < f.pts.length; k += 2) fa.lineTo(f.pts[k], f.pts[k + 1]); fa.closePath(); fa.fill(); });
-    const A = ra.getImageData(0, 0, W, H).data, F = fa.getImageData(0, 0, W, H).data;
-    let n = 0; for (let k = 3; k < A.length; k += 4) if (A[k] > 127 && F[k] > 127) n++;
-    return n * px * px;
-  }
-  function recalcFur() { S.items.forEach(it => { it.furDU = calcFur(it); }); }
-  function toggleFurAt(wx, wy) {
-    const fps = furPolys();
-    if (!fps.length) { setHint('가구로 잡힌 닫힌 도형이 없습니다. 오른쪽 레이어에서 가구 묶음이 켜져 있는지, 가구 레이어가 맞게 분류됐는지 확인해 주세요.', true); return; }
-    let best = null;
-    for (const f of fps) if (wx >= f.x0 && wx <= f.x1 && wy >= f.y0 && wy <= f.y1 && ringContains(f.pts, wx, wy) && (!best || f.area < best.area)) best = f;
-    if (!best) { setHint('그 자리에는 가구가 없습니다. 가구 안쪽을 눌러 주세요.', true); return; }
-    const off = !S.furOff.has(best.key);
-    if (off) S.furOff.add(best.key); else S.furOff.delete(best.key);
-    recalcFur(); renderItems(); draw();
-    const sz = fps.filter(f => f.key === best.key).reduce((s, f) => Math.max(s, f.area), 0) * unitM() ** 2;
-    setHint(off ? `가구(${sz.toFixed(2)}㎡)를 가구 시공면적에서 뺐습니다. 다시 누르면 넣습니다.` : `가구(${sz.toFixed(2)}㎡)를 가구 시공면적에 넣었습니다.`);
-  }
 
-  // ── 바닥마감 해치 면적(2026-12-09) ──
-  //  '바닥마감' 묶음(켜진 레이어)의 해치를 레이어·패턴별로 묶어 정확한 면적(경계 그대로)을 보여 주고, [담기]로 측정 목록에 넣는다.
-  function hatchGroups() {
-    const u2 = unitM() ** 2, g = new Map();
+  // ══════════ 마루 면적 (2026-12-10) ══════════
+  //  1) 평면도 범위(S.region)를 고른다 — 도면 파일 안의 다른 시트·프레임·치수는 계산에서 완전히 빠진다.
+  //  2) 그 안에서 대분류 3개를 찾는다.
+  //     · 마루: 바닥마감 해치를 레이어·무늬별로(무늬 크기 글자로 자재 이름 찾기) + 해치 없는 닫힌 방(정보없음) + 직접 잡은 영역
+  //     · 가구: 가구 묶음 선으로 둘러싸인 자리(덩어리마다 하나, 블록 이름 있으면 그 이름)
+  //     · 기둥: 기둥 레이어(COL) 닫힌 도형, 없으면 벽 선으로 둘러싸인 작고 네모난 칸
+  //  3) 대분류·소분류 체크로 넣고 뺀다. 기본값: 마루·가구 전부 체크, 기둥 해제.
+  //     가구·기둥은 선시공/후시공이 현장마다 달라 '무조건 빼기'가 아니다 — 체크하면 그 자리도 마루에 포함(후시공),
+  //     해제하면 그 자리를 마루에서 뺀다(선시공).
+  //  합계 = ((체크된 마루) − 체크 해제된 가구·기둥 자리) ∪ 체크된 가구·기둥 자리.
+  //  해치 면적은 경계 그대로의 정확한 값을 쓰고, 가구·기둥·정보없음처럼 그림으로만 알 수 있는 부분만 칸 수로 더하고 뺀다.
+  const GRID = 2400;   // 평면도 범위 긴 변을 몇 칸으로 나눠 계산할지 (약 1cm 미만)
+  const CAT_TREE = [
+    { id: 'floor', label: '마루', color: '#2e86c1', def: true },
+    { id: 'fur', label: '가구', color: '#a0522d', def: true },
+    { id: 'col', label: '기둥', color: '#6c3483', def: false }
+  ];
+  const FLOOR_COLORS = ['#2e86c1', '#27ae60', '#d68910', '#16a085', '#8e44ad', '#2874a6', '#b7950b', '#c0392b'];
+  const isOn = o => (o.key in S.chk) ? S.chk[o.key] : CAT_TREE.find(c => c.id === o.cat).def;
+
+  function primIn(pr) {
+    const r = S.region; if (!r) return true;
+    const b = pr.bb || (pr.bb = bboxOf(pr.pts));
+    return b.x1 >= r.x0 && b.x0 <= r.x1 && b.y1 >= r.y0 && b.y0 <= r.y1;
+  }
+  function gridOf(r) {
+    const px = Math.max(r.x1 - r.x0, r.y1 - r.y0) / GRID;
+    return { W: Math.ceil((r.x1 - r.x0) / px) + 1, H: Math.ceil((r.y1 - r.y0) / px) + 1, px, x0: r.x0, y1: r.y1 };
+  }
+  function gridCtx(G, bx, by, bw, bh) {
+    const c = document.createElement('canvas'); c.width = bw || G.W; c.height = bh || G.H;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.setTransform(1 / G.px, 0, 0, -1 / G.px, -G.x0 / G.px - (bx || 0), G.y1 / G.px - (by || 0));
+    return x;
+  }
+  function alphaOf(x, W, H) { const d = x.getImageData(0, 0, W, H).data; const m = new Uint8Array(W * H); for (let i = 0, j = 3; i < m.length; i++, j += 4) m[i] = d[j] > 127 ? 1 : 0; return m; }
+  // 선 → 두께 2칸 마스크
+  function strokeMask(G, prims, extra) {
+    const x = gridCtx(G); x.lineWidth = 2 * G.px; x.strokeStyle = '#000'; x.lineCap = 'round'; x.lineJoin = 'round';
+    x.beginPath();
+    for (const pr of prims) { const a = pr.pts; x.moveTo(a[0], a[1]); for (let k = 2; k < a.length; k += 2) x.lineTo(a[k], a[k + 1]); if (pr.closed) x.closePath(); }
+    (extra || []).forEach(w => { x.moveTo(w[0], w[1]); x.lineTo(w[2], w[3]); });
+    x.stroke();
+    return alphaOf(x, G.W, G.H);
+  }
+  // 범위 테두리에서 선에 막히지 않고 닿는 칸
+  function reachOutside(G, bar) {
+    const { W, H } = G, N = W * H, out = new Uint8Array(N), st = new Int32Array(N); let sp = 0;
+    const push = k => { if (!bar[k] && !out[k]) { out[k] = 1; st[sp++] = k; } };
+    for (let x = 0; x < W; x++) { push(x); push((H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { push(y * W); push(y * W + W - 1); }
+    while (sp) { const k = st[--sp], x = k % W; if (x > 0) push(k - 1); if (x < W - 1) push(k + 1); if (k >= W) push(k - W); if (k < N - W) push(k + W); }
+    return out;
+  }
+  // 마스크의 4방향 연결 덩어리 → [{ idx:Int32Array, minX.. }]
+  function components(G, inSet) {
+    const { W, H } = G, N = W * H, lab = new Uint8Array(N), st = new Int32Array(N), comps = [];
+    for (let s = 0; s < N; s++) {
+      if (!inSet[s] || lab[s]) continue;
+      let sp = 0, n = 0; st[sp++] = s; lab[s] = 1; const idx = [];
+      let minX = W, maxX = 0, minY = H, maxY = 0, edge = false;
+      while (sp) {
+        const k = st[--sp]; idx.push(k); n++;
+        const x = k % W, y = (k - x) / W;
+        if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edge = true;
+        if (x > 0 && inSet[k - 1] && !lab[k - 1]) { lab[k - 1] = 1; st[sp++] = k - 1; }
+        if (x < W - 1 && inSet[k + 1] && !lab[k + 1]) { lab[k + 1] = 1; st[sp++] = k + 1; }
+        if (k >= W && inSet[k - W] && !lab[k - W]) { lab[k - W] = 1; st[sp++] = k - W; }
+        if (k < N - W && inSet[k + W] && !lab[k + W]) { lab[k + W] = 1; st[sp++] = k + W; }
+      }
+      comps.push({ idx: Int32Array.from(idx), minX, maxX, minY, maxY, edge });
+    }
+    return comps;
+  }
+  // 선으로 둘러싸인 자리(선 포함) → 바깥쪽 선 두께 절반(1칸)을 빼서 실제 외곽선 기준 크기로
+  function trimOuter(G, idx, out) {
+    const { W, H } = G, N = W * H;
+    const keep = [];
+    for (const k of idx) {
+      const x = k % W;
+      if (x === 0 || x === W - 1 || k < W || k >= N - W) continue;
+      if (out[k - 1] || out[k + 1] || out[k - W] || out[k + W]) continue;
+      keep.push(k);
+    }
+    return Int32Array.from(keep);
+  }
+  // 덩어리 안에서 가장자리까지 가장 먼 거리(칸) — 벽 두 줄 사이 띠·좁은 틈을 걸러낼 때 쓴다(3-4 챔퍼 거리)
+  function maxInset(G, c) {
+    const w = c.maxX - c.minX + 3, hh = c.maxY - c.minY + 3, d = new Int32Array(w * hh);
+    const BIG = 1 << 28; for (const k of c.idx) { const x = k % G.W, y = (k - x) / G.W; d[(y - c.minY + 1) * w + (x - c.minX + 1)] = BIG; }
+    for (let y = 1; y < hh - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; if (!d[i]) continue; d[i] = Math.min(d[i], d[i - 1] + 3, d[i - w] + 3, d[i - w - 1] + 4, d[i - w + 1] + 4); }
+    let mx = 0;
+    for (let y = hh - 2; y > 0; y--) for (let x = w - 2; x > 0; x--) { const i = y * w + x; if (!d[i]) continue; d[i] = Math.min(d[i], d[i + 1] + 3, d[i + w] + 3, d[i + w + 1] + 4, d[i + w - 1] + 4); if (d[i] > mx) mx = d[i]; }
+    return mx / 3;
+  }
+  const centroidOf = (G, idx) => { let sx = 0, sy = 0; for (const k of idx) { const x = k % G.W; sx += x; sy += (k - x) / G.W; } const n = idx.length || 1; return [G.x0 + (sx / n + 0.5) * G.px, G.y1 - (sy / n + 0.5) * G.px]; };
+  const qkey = (G, p) => Math.round(p[0] / (G.px * 20)) + ',' + Math.round(p[1] / (G.px * 20));
+
+  // ── 마루: 바닥마감 해치(레이어·무늬별) ──
+  const MAT = [
+    [/WOOD|원목|우드/i, '원목마루'], [/마루|FLOORING|PARQUET/i, '마루'],
+    [/LVT|데코|DECO|VINYL|비닐|PVC|장판/i, 'LVT·데코타일'],
+    [/TILE|타일|PORCELAIN|포세린|STONE|석재|대리석|MARBLE|GRANITE|화강/i, '타일·석재'],
+    [/CARPET|카펫|카페트/i, '카펫'], [/EPOXY|에폭시/i, '에폭시']
+  ];
+  // 무늬 이름의 크기(예: 1900X180)와 같은 크기가 적힌 글자(범례·지시문)를 찾아 자재 이름으로 쓴다
+  function matOf(layer, pat) {
+    const P = String(pat || '').toUpperCase().replace(/\s/g, '');
+    const dim = P.match(/(\d{2,4})[X×*](\d{2,4})/);
+    let txt = '';
+    if (dim) {
+      const key = dim[1] + 'X' + dim[2];
+      const t = S.texts.find(t => t.s.toUpperCase().replace(/\s/g, '').replace(/[×*]/g, 'X').includes(key) && /[A-Za-z가-힣]{2,}/.test(t.s.replace(/X/gi, '')));
+      if (t) txt = t.s.replace(/^APP'?\s*/i, '').replace(/^(FUR|FL)\s*:\s*/i, '').trim().slice(0, 48);
+    }
+    let cls = '';
+    for (const [re, name] of MAT) if (re.test(txt) || re.test(P) || re.test(layer)) { cls = name; break; }
+    if (!cls && dim) {
+      const a = +dim[1], b = +dim[2], q = Math.max(a, b) / Math.min(a, b);
+      if (q >= 4) cls = '마루 (무늬 크기로 추정)';
+      else if (q <= 2 && Math.min(a, b) >= 200) cls = '타일 (무늬 크기로 추정)';
+    }
+    if (!cls) cls = '자재 정보없음';
+    const size = dim ? ' ' + dim[1] + '×' + dim[2] : '';
+    const sub = txt || (P === 'SOLID' ? '단색 채움' : (pat ? '무늬 ' + pat : '무늬 없음'));
+    return { label: cls + size, sub };
+  }
+  function floorGroups(G) {
+    const r = S.region, g = new Map(), u2 = unitM() ** 2;
     S.hatches.forEach(ht => {
       if (S.cat[ht.layer] !== 'floor' || S.hidden.has(ht.layer) || !(ht.areaDU > 0)) return;
-      const key = ht.layer + '|' + ht.pat;
-      let o = g.get(key); if (!o) g.set(key, o = { key, layer: ht.layer, pat: ht.pat, list: [], areaDU: 0 });
+      const b = ht.bb || (ht.bb = bboxOf(ht.loops.flat()));
+      const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+      if (r && (cx < r.x0 || cx > r.x1 || cy < r.y0 || cy > r.y1)) return;
+      const key = 'h:' + ht.layer + '|' + ht.pat;
+      let o = g.get(key); if (!o) g.set(key, o = { key, cat: 'floor', kind: 'hatch', layer: ht.layer, pat: ht.pat, list: [], areaDU: 0 });
       o.list.push(ht); o.areaDU += ht.areaDU;
     });
-    return [...g.values()].filter(o => o.areaDU * u2 >= 0.1).sort((a, b) => b.areaDU - a.areaDU);
+    const out = [...g.values()].filter(o => o.areaDU * u2 >= 0.1).sort((a, b) => b.areaDU - a.areaDU);
+    out.forEach((o, i) => {
+      const m = matOf(o.layer, o.pat); o.label = m.label; o.sub = m.sub; o.color = FLOOR_COLORS[i % FLOOR_COLORS.length];
+      o.loops = o.list.flatMap(ht => ht.loops);
+      o.path = new Path2D(); loopsPath(o.path, o.loops);
+      // 범위 칸 목록(합계 계산용): 이 무늬 범위만 잘라 칠해서 읽는다
+      const b = bboxOf(o.loops.flat());
+      const bx = Math.max(0, Math.floor((b.x0 - G.x0) / G.px) - 1), by = Math.max(0, Math.floor((G.y1 - b.y1) / G.px) - 1);
+      const bw = Math.min(G.W - bx, Math.ceil((b.x1 - b.x0) / G.px) + 3), bh = Math.min(G.H - by, Math.ceil((b.y1 - b.y0) / G.px) + 3);
+      const idx = [];
+      if (bw > 0 && bh > 0) {
+        const x = gridCtx(G, bx, by, bw, bh); x.fillStyle = '#000'; x.fill(o.path, 'evenodd');
+        const d = x.getImageData(0, 0, bw, bh).data;
+        for (let yy = 0; yy < bh; yy++) for (let xx = 0; xx < bw; xx++) if (d[(yy * bw + xx) * 4 + 3] > 127) idx.push((by + yy) * G.W + bx + xx);
+      }
+      o.idx = Int32Array.from(idx);
+    });
+    return out;
   }
-  function renderHatches() {
-    const box = $('fpcHatBox'), list = $('fpcHatList'); if (!box) return;
-    const gs = hatchGroups(); const u2 = unitM() ** 2;
-    box.style.display = gs.length ? '' : 'none';
-    list.innerHTML = gs.map((o, i) => `<div class="fpc-hat"><span title="${escHtml(o.layer)}">${escHtml(o.pat === 'SOLID' ? '단색 채움' : (o.pat || '패턴 없음'))} <small style="color:#aaa;">${escHtml(o.layer)} · ${o.list.length}곳</small></span>
-      <span class="ar">${(o.areaDU * u2).toFixed(2)}㎡ · ${(o.areaDU * u2 / PY_M2).toFixed(2)}평</span>
-      <button type="button" class="fpc-btn" data-h="${i}">담기</button></div>`).join('');
-    list.onclick = e => {
-      const b = e.target.closest('button[data-h]'); if (!b) return;
-      const o = hatchGroups()[Number(b.dataset.h)]; if (!o) return;
-      const loops = o.list.flatMap(ht => ht.loops);
-      const bb = itemBBox({ loops });
-      addItem({ loops, areaDU: o.areaDU, cx: (bb.x0 + bb.x1) / 2, cy: (bb.y0 + bb.y1) / 2, name: o.pat === 'SOLID' ? o.layer : o.pat });
-      setHint(`바닥마감 해치 '${o.pat}' ${(o.areaDU * u2).toFixed(2)}㎡를 목록에 담았습니다.`);
+
+  // ── 가구: 가구 묶음 선으로 둘러싸인 자리. 안쪽 세부 선(싱크·기기 등)은 바깥에서 못 들어가니 한 덩어리로 묶인다 ──
+  function detectFur(G) {
+    const prims = S.prims.filter(pr => S.cat[pr.layer] === 'fur' && !S.hidden.has(pr.layer) && primIn(pr));
+    if (!prims.length) return [];
+    const bar = strokeMask(G, prims), out = reachOutside(G, bar);
+    const inSet = new Uint8Array(out.length); for (let i = 0; i < inSet.length; i++) inSet[i] = out[i] ? 0 : 1;
+    const u2 = unitM() ** 2, pa = G.px * G.px * u2;
+    // 블록 이름 찾기용: 맨 위 블록 번호별 범위
+    const gb = new Map();
+    prims.forEach(pr => { if (!pr.g) return; const b = pr.bb || (pr.bb = bboxOf(pr.pts)); const o = gb.get(pr.g); if (!o) gb.set(pr.g, { ...b }); else { o.x0 = Math.min(o.x0, b.x0); o.y0 = Math.min(o.y0, b.y0); o.x1 = Math.max(o.x1, b.x1); o.y1 = Math.max(o.y1, b.y1); } });
+    const res = [];
+    for (const c of components(G, inSet)) {
+      const idx = trimOuter(G, c.idx, out);
+      const a = idx.length * pa;
+      if (a < 0.05 || a > 30) continue;   // 손잡이·기호 같은 작은 도형 / 매장 전체를 두른 선은 가구가 아님
+      const cp = centroidOf(G, idx);
+      let nm = '', best = Infinity;
+      gb.forEach((b, g) => { if (cp[0] >= b.x0 && cp[0] <= b.x1 && cp[1] >= b.y0 && cp[1] <= b.y1) { const s = (b.x1 - b.x0) * (b.y1 - b.y0); if (s < best) { best = s; nm = S.gName[g] || ''; } } });
+      if (/^\*|^A\$C|^_|^[0-9A-F]{6,}$|^BLOCK|^U\d+$/i.test(nm)) nm = '';
+      res.push({ key: 'f:' + qkey(G, cp), cat: 'fur', kind: 'mask', idx, areaDU: idx.length * G.px * G.px, cx: cp[0], cy: cp[1], label: nm.slice(0, 24) });
+    }
+    res.sort((p, q) => q.areaDU - p.areaDU);
+    let n = 0; res.forEach(o => { if (!o.label) o.label = '가구 ' + (++n); });
+    return res;
+  }
+
+  // ── 기둥: 기둥 레이어(COL·기둥)가 있으면 그 닫힌 도형, 없으면 벽 선으로 둘러싸인 작고 네모난 칸 ──
+  function detectCol(G) {
+    const u2 = unitM() ** 2, pa = G.px * G.px * u2, um = unitM();
+    const wallPr = S.prims.filter(pr => S.cat[pr.layer] === 'wall' && !S.hidden.has(pr.layer) && primIn(pr));
+    const colPr = wallPr.filter(pr => /COL|기둥|PILLAR/i.test(pr.layer));
+    const res = [];
+    const ok = (c, a) => {
+      const w = (c.maxX - c.minX + 1) * G.px * um, h = (c.maxY - c.minY + 1) * G.px * um;
+      return a >= 0.02 && a <= 4 && Math.min(w, h) >= 0.12 && Math.max(w, h) / Math.min(w, h) <= (colPr.length ? 4 : 1.6) && c.idx.length / ((c.maxX - c.minX + 1) * (c.maxY - c.minY + 1)) >= 0.55;
     };
+    if (colPr.length) {
+      const bar = strokeMask(G, colPr), out = reachOutside(G, bar);
+      const inSet = new Uint8Array(out.length); for (let i = 0; i < inSet.length; i++) inSet[i] = out[i] ? 0 : 1;
+      for (const c of components(G, inSet)) { const idx = trimOuter(G, c.idx, out); if (ok(c, idx.length * pa)) res.push(idx); }
+    } else if (wallPr.length) {
+      const bar = strokeMask(G, wallPr), out = reachOutside(G, bar);
+      const inSet = new Uint8Array(out.length); for (let i = 0; i < inSet.length; i++) inSet[i] = (!out[i] && !bar[i]) ? 1 : 0;
+      for (const c of components(G, inSet)) {
+        // 선 두께 보정: 둘레 칸 수만큼 더한다(영역 클릭과 같은 방식)
+        let per = 0; for (const k of c.idx) if (bar[k - 1] || bar[k + 1] || bar[k - G.W] || bar[k + G.W]) per++;
+        if (ok(c, (c.idx.length + per) * pa)) res.push(c.idx);
+      }
+    }
+    return res.map(idx => { const cp = centroidOf(G, idx); return { key: 'c:' + qkey(G, cp), cat: 'col', kind: 'mask', idx, areaDU: idx.length * G.px * G.px, cx: cp[0], cy: cp[1] }; })
+      .sort((p, q) => (q.cy - p.cy) || (p.cx - q.cx)).map((o, i) => (o.label = '기둥 ' + (i + 1), o));
+  }
+
+  // ── 마루 > 정보없음: 해치가 없는 닫힌 방(벽·문 선 + 막기 선으로 막힌 곳) ──
+  function detectRooms(G, covered) {
+    const u2 = unitM() ** 2, pa = G.px * G.px * u2, um = unitM();
+    const prims = S.prims.filter(pr => !S.hidden.has(pr.layer) && isBnd(pr) && primIn(pr));
+    if (!prims.length && !S.walls.length) return [];
+    const bar = strokeMask(G, prims, S.walls), out = reachOutside(G, bar);
+    const inSet = new Uint8Array(out.length); for (let i = 0; i < inSet.length; i++) inSet[i] = (!out[i] && !bar[i]) ? 1 : 0;
+    const res = [];
+    for (const c of components(G, inSet)) {
+      const w = (c.maxX - c.minX + 1) * G.px * um, h = (c.maxY - c.minY + 1) * G.px * um;
+      if (Math.min(w, h) < 0.6) continue;                         // 벽 두께 틈·좁은 띠
+      if (maxInset(G, c) * G.px * um < 0.35) continue;            // 휘어진 벽 두 줄 사이처럼 bbox는 커도 폭이 좁은 띠
+      const idx = []; let per = 0;
+      for (const k of c.idx) { if (covered[k]) continue; idx.push(k); if (bar[k - 1] || bar[k + 1] || bar[k - G.W] || bar[k + G.W]) per++; }
+      if (idx.length < c.idx.length * 0.5) continue;              // 대부분 해치·가구·기둥으로 덮인 곳
+      const a = (idx.length + per) * pa;
+      if (a < 1) continue;
+      const I = Int32Array.from(idx), cp = centroidOf(G, I);
+      const set = new Set(idx);
+      const nm = roomNameIn(p => { const x = Math.floor((p[0] - G.x0) / G.px), y = Math.floor((G.y1 - p[1]) / G.px); return set.has(y * G.W + x); });
+      res.push({ key: 'r:' + qkey(G, cp), cat: 'floor', kind: 'mask', idx: I, areaDU: (idx.length + per) * G.px * G.px, cx: cp[0], cy: cp[1], label: '정보없음' + (nm ? ' · ' + nm : ''), sub: '해치 없는 닫힌 곳' });
+    }
+    res.sort((p, q) => q.areaDU - p.areaDU);
+    return res;
+  }
+
+  // ── 직접 잡은 영역 → 범위 칸 목록 ──
+  function userMasks() {
+    const A = S.an; if (!A) return;
+    const G = A.G;
+    A.user = S.items.map(it => {
+      const x = gridCtx(G); x.fillStyle = '#000';
+      if (it.mask) { const k = it.mask; x.save(); x.translate(k.x0, k.y1); x.scale(k.px, -k.px); x.imageSmoothingEnabled = false; x.drawImage(k.img, 0, 0); x.restore(); }
+      else { x.beginPath(); if (it.loops) loopsPath(x, it.loops); else { it.poly.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath(); } x.fill('evenodd'); }
+      const m = alphaOf(x, G.W, G.H), idx = []; for (let i = 0; i < m.length; i++) if (m[i]) idx.push(i);
+      return { key: 'u:' + it.id, cat: 'floor', kind: 'user', item: it, idx: Int32Array.from(idx), areaDU: it.areaDU, cx: it.cx, cy: it.cy, label: it.name, sub: '직접 잡은 영역', color: it.color };
+    });
+  }
+
+  // ── 분석 실행 ──
+  let _anT = 0;
+  function analyzeSoon() { clearTimeout(_anT); _anT = setTimeout(analyze, 30); }
+  function analyze() {
+    if (!S.region) { S.an = null; renderTree(); draw(); return; }
+    const t0 = performance.now();
+    const G = gridOf(S.region), N = G.W * G.H;
+    const floor = floorGroups(G), fur = detectFur(G), col = detectCol(G);
+    const covered = new Uint8Array(N);
+    floor.forEach(o => o.idx.forEach(k => { covered[k] = 1; }));
+    fur.forEach(o => o.idx.forEach(k => { covered[k] = 1; }));
+    col.forEach(o => o.idx.forEach(k => { covered[k] = 1; }));
+    const rooms = detectRooms(G, covered);
+    // 클릭 판정용: 칸 → 가구·기둥·정보없음 번호(기둥 > 가구 > 정보없음 순으로 위에 놓임)
+    const own = new Int32Array(N), list = [];
+    [rooms, fur, col].forEach(arr => arr.forEach(o => { list.push(o); const id = list.length; o.idx.forEach(k => { own[k] = id; }); }));
+    S.an = { G, floor, fur, col, rooms, user: [], own, list };
+    userMasks();
+    renderTree(); draw();
+    console.log(`[도면면적] 마루 분석 ${Math.round(performance.now() - t0)}ms — 마루 ${floor.length} · 정보없음 ${rooms.length} · 가구 ${fur.length} · 기둥 ${col.length}`);
+  }
+  function catItems(id) {
+    const A = S.an; if (!A) return [];
+    return id === 'floor' ? [...A.floor, ...A.rooms, ...A.user] : id === 'fur' ? A.fur : A.col;
+  }
+
+  // ── 합계 ──
+  function computeTotal() {
+    const A = S.an; if (!A) return null;
+    const G = A.G, N = G.W * G.H, u2 = unitM() ** 2, pa = G.px * G.px * u2;
+    const m = new Uint8Array(N);
+    let exactH = 0, hCnt = 0, hSum = 0, raw = 0;
+    A.floor.forEach(o => { if (!isOn(o)) return; exactH += o.areaDU * u2; hSum += o.idx.length; for (const k of o.idx) if (!m[k]) { m[k] = 1; hCnt++; } });
+    raw = exactH;
+    [...A.rooms, ...A.user].forEach(o => { if (!isOn(o)) return; raw += o.areaDU * u2; for (const k of o.idx) m[k] = 1; });
+    const count = () => { let c = 0; for (let i = 0; i < N; i++) c += m[i]; return c; };
+    // 무늬끼리 겹치면(같은 곳을 두 번 칠한 도면) 정확값 합이 부풀므로 칸 수로만 센다
+    const exactOK = hSum <= hCnt * 1.02;
+    const base = (c) => exactOK ? exactH + (c - hCnt) * pa : c * pa;
+    const floorTot = base(count());
+    [...A.fur, ...A.col].forEach(o => { if (!isOn(o)) for (const k of o.idx) m[k] = 0; });
+    [...A.fur, ...A.col].forEach(o => { if (isOn(o)) for (const k of o.idx) m[k] = 1; });
+    const tot = Math.max(0, base(count()));
+    return { tot, floorTot, raw, adj: tot - floorTot };
+  }
+
+  // ── 오른쪽 목록(대분류 > 소분류 체크) ──
+  const fmtA = v => v.toFixed(2) + '㎡';
+  function renderTree() {
+    const box = $('fpcTree'); if (!box) return;
+    const A = S.an, u2 = unitM() ** 2;
+    if (!A) {
+      box.innerHTML = '<div class="fpc-empty">[평면도 선택]을 누르고 계산할 평면도를 사각형으로 감싸 주세요.</div>';
+      ['fpcTotalM2', 'fpcTotalPy', 'fpcFloorSum', 'fpcFurAdj'].forEach(id => { $(id).textContent = '—'; });
+      return;
+    }
+    box.innerHTML = CAT_TREE.map(c => {
+      const items = catItems(c.id);
+      const on = items.filter(isOn);
+      const sum = on.reduce((s, o) => s + o.areaDU * u2, 0);
+      const open = !!S.open[c.id];
+      const rows = items.length ? items.map(o => {
+        const color = o.color || c.color;
+        return `<div class="fpc-ti${isOn(o) ? '' : ' off'}" data-k="${escHtml(o.key)}">
+          <input type="checkbox" data-ti="${escHtml(o.key)}" ${isOn(o) ? 'checked' : ''}>
+          <span class="dot" style="background:${color}"></span>
+          <span class="nm" title="${escHtml(o.label + (o.sub ? ' — ' + o.sub : ''))}">${escHtml(o.label)}${o.sub ? `<small>${escHtml(o.sub)}</small>` : ''}</span>
+          <span class="ar">${fmtA(o.areaDU * u2)}</span>
+          ${o.kind === 'user' ? `<button type="button" data-del="${o.item.id}" title="이 영역 지우기">×</button>` : '<span></span>'}
+        </div>`;
+      }).join('') : `<div class="fpc-empty" style="padding:6px 0;text-align:left;">${c.id === 'floor' ? '바닥마감 해치가 없습니다. 고급 도구로 바닥을 직접 잡아 주세요.' : c.id === 'fur' ? '찾은 가구가 없습니다.' : '찾은 기둥이 없습니다.'}</div>`;
+      return `<div class="fpc-tc" data-c="${c.id}">
+        <div class="fpc-tc-h">
+          <input type="checkbox" data-tc="${c.id}" ${items.length ? '' : 'disabled'}>
+          <button type="button" class="tg" data-tx="${c.id}">${open ? '▾' : '▸'}</button>
+          <b data-tx="${c.id}">${c.label}</b><small>${on.length}/${items.length}개</small>
+          <span class="ar">${fmtA(sum)}</span>
+        </div>
+        <div class="fpc-tc-l" style="display:${open ? 'flex' : 'none'};">${rows}</div>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('input[data-tc]').forEach(cb => {
+      const items = catItems(cb.dataset.tc), n = items.filter(isOn).length;
+      cb.checked = items.length > 0 && n === items.length; cb.indeterminate = n > 0 && n < items.length;
+    });
+    const t = computeTotal();
+    $('fpcTotalM2').textContent = t.tot.toFixed(2) + ' ㎡';
+    $('fpcTotalPy').textContent = (t.tot / PY_M2).toFixed(2) + ' 평';
+    $('fpcFloorSum').textContent = fmtA(t.floorTot) + ' · ' + (t.floorTot / PY_M2).toFixed(2) + '평';
+    $('fpcFurAdj').textContent = (t.adj >= 0 ? '+ ' : '− ') + fmtA(Math.abs(t.adj));
+  }
+  function setChk(o, v) { S.chk[o.key] = v; }
+  $('fpcTree').addEventListener('change', e => {
+    const t = e.target;
+    if (t.dataset.tc) { catItems(t.dataset.tc).forEach(o => setChk(o, t.checked)); }
+    else if (t.dataset.ti) { const o = findKey(t.dataset.ti); if (o) setChk(o, t.checked); }
+    renderTree(); draw();
+  });
+  $('fpcTree').addEventListener('click', e => {
+    const tx = e.target.closest('[data-tx]');
+    if (tx) { S.open[tx.dataset.tx] = !S.open[tx.dataset.tx]; renderTree(); return; }
+    const del = e.target.closest('button[data-del]');
+    if (del) { const id = Number(del.dataset.del); S.items = S.items.filter(i => i.id !== id); userMasks(); renderTree(); draw(); }
+  });
+  $('fpcTree').addEventListener('mouseover', e => { const r = e.target.closest('.fpc-ti'); const k = r ? r.dataset.k : null; if (k !== S.hl) { S.hl = k; draw(); } });
+  $('fpcTree').addEventListener('mouseleave', () => { if (S.hl) { S.hl = null; draw(); } });
+  function findKey(key) { for (const c of CAT_TREE) { const o = catItems(c.id).find(o => o.key === key); if (o) return o; } return null; }
+
+  // 도면 클릭(마루 면적 모드): 기둥 > 가구 > 정보없음·직접 잡은 영역 > 해치 순으로 맞는 것을 넣고/빼기
+  function pickAt(wx, wy) {
+    const A = S.an; if (!A) { setHint('먼저 [평면도 선택]으로 계산할 평면도를 감싸 주세요.', true); return; }
+    const G = A.G, x = Math.floor((wx - G.x0) / G.px), y = Math.floor((G.y1 - wy) / G.px);
+    let o = null;
+    if (x >= 0 && y >= 0 && x < G.W && y < G.H) { const id = A.own[y * G.W + x]; if (id) o = A.list[id - 1]; }
+    if (!o) { const it = itemAt([wx, wy]); if (it) o = A.user.find(u => u.item === it); }
+    if (!o) o = A.floor.slice().reverse().find(g => loopsContain(g.loops, wx, wy)) || null;
+    if (!o) { setHint('그 자리에는 마루·가구·기둥으로 잡힌 것이 없습니다.', true); return; }
+    const v = !isOn(o); setChk(o, v); S.open[o.cat] = true;
+    renderTree(); draw();
+    const cl = CAT_TREE.find(c => c.id === o.cat).label;
+    setHint(`${cl} > ${o.label} (${fmtA(o.areaDU * unitM() ** 2)}) ${v ? '포함' : '제외'}했습니다. 다시 누르면 ${v ? '제외' : '포함'}합니다.`);
+  }
+
+  // 항목 그림(칸 목록 → 색 이미지), 상태별로 한 번 만들어 둔다
+  function maskImg(o, color) {
+    o._img = o._img || {};
+    if (o._img[color]) return o._img[color];
+    const G = S.an.G; let x0 = G.W, y0 = G.H, x1 = 0, y1 = 0;
+    for (const k of o.idx) { const x = k % G.W, y = (k - x) / G.W; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < x0) return null;
+    const w = x1 - x0 + 1, h = y1 - y0 + 1, c = document.createElement('canvas'); c.width = w; c.height = h;
+    const cx = c.getContext('2d'), id = cx.createImageData(w, h);
+    const rgb = [parseInt(color.slice(1, 3), 16), parseInt(color.slice(3, 5), 16), parseInt(color.slice(5, 7), 16)];
+    for (const k of o.idx) { const x = k % G.W, y = (k - x) / G.W, j = ((y - y0) * w + (x - x0)) * 4; id.data[j] = rgb[0]; id.data[j + 1] = rgb[1]; id.data[j + 2] = rgb[2]; id.data[j + 3] = 255; }
+    cx.putImageData(id, 0, 0);
+    return (o._img[color] = { c, wx: G.x0 + x0 * G.px, wy: G.y1 - y0 * G.px, px: G.px });
+  }
+  function drawAnalysis(ctx2, v, dpr) {
+    const A = S.an; if (!A) return;
+    ctx2.setTransform(dpr * v.s, 0, 0, -dpr * v.s, dpr * v.ox, dpr * v.oy);
+    A.floor.forEach(o => {
+      const on = isOn(o), hl = S.hl === o.key;
+      ctx2.globalAlpha = hl ? 0.6 : (on ? 0.3 : 0.12); ctx2.fillStyle = on ? o.color : '#9aa0a6'; ctx2.fill(o.path, 'evenodd');
+    });
+    const OFF = '#b0b0b0';
+    [...A.rooms, ...A.user, ...A.fur, ...A.col].forEach(o => {
+      const on = isOn(o), hl = S.hl === o.key;
+      const base = o.kind === 'user' ? o.color : (o.cat === 'fur' ? '#a0522d' : o.cat === 'col' ? '#6c3483' : '#2e86c1');
+      const im = maskImg(o, on ? base : OFF); if (!im) return;
+      ctx2.save(); ctx2.translate(im.wx, im.wy); ctx2.scale(im.px, -im.px); ctx2.imageSmoothingEnabled = false;
+      ctx2.globalAlpha = hl ? 0.75 : (on ? 0.38 : 0.3); ctx2.drawImage(im.c, 0, 0); ctx2.restore();
+    });
+    ctx2.globalAlpha = 1;
+  }
+
+  // ── 평면도 범위 ──
+  function setRegion(r, quiet) {
+    if (!r || r.x1 - r.x0 <= 0 || r.y1 - r.y0 <= 0) return;
+    S.region = r; S.chk = {};
+    fitRegion();
+    setBusy('평면도를 분석하는 중입니다...');
+    setTimeout(() => {
+      try { analyze(); } catch (err) { console.error('[도면면적] 분석 실패', err); setHint('분석 중 오류: ' + (err && err.message || err), true); }
+      setBusy('');
+      if (S.mode === 'region') setMode('pick');
+      if (!quiet) setHint(HINTS.pick);
+    }, 30);
+  }
+  function fitRegion() {
+    const b = S.region; if (!b) return fitView();
+    const W = canvas._cssW || 800, H = canvas._cssH || 600;
+    const s = Math.min(W / (b.x1 - b.x0), H / (b.y1 - b.y0)) * 0.94;
+    S.view.s = s; S.view.ox = W / 2 - s * (b.x0 + b.x1) / 2; S.view.oy = H / 2 + s * (b.y0 + b.y1) / 2;
+    draw();
+  }
+  // 처음 열 때: 바닥마감 해치가 모인 곳을 평면도로 자동 선택(가장 큰 해치에서 시작해 가까운 해치를 붙여 나감)
+  function autoRegion() {
+    const hs = S.hatches.filter(ht => S.cat[ht.layer] === 'floor' && !S.hidden.has(ht.layer) && ht.areaDU > 0);
+    if (!hs.length) return null;
+    hs.forEach(ht => { ht.bb = ht.bb || bboxOf(ht.loops.flat()); });
+    const big = hs.reduce((a, b) => b.areaDU > a.areaDU ? b : a);
+    const r = { ...big.bb };
+    for (let pass = 0; pass < 6; pass++) {
+      const m = Math.max(r.x1 - r.x0, r.y1 - r.y0) * 0.1; let grew = false;
+      hs.forEach(ht => { const b = ht.bb; if (b.x1 >= r.x0 - m && b.x0 <= r.x1 + m && b.y1 >= r.y0 - m && b.y0 <= r.y1 + m && (b.x0 < r.x0 || b.x1 > r.x1 || b.y0 < r.y0 || b.y1 > r.y1)) { r.x0 = Math.min(r.x0, b.x0); r.x1 = Math.max(r.x1, b.x1); r.y0 = Math.min(r.y0, b.y0); r.y1 = Math.max(r.y1, b.y1); grew = true; } });
+      if (!grew) break;
+    }
+    const p = Math.max(r.x1 - r.x0, r.y1 - r.y0) * 0.05;
+    return { x0: r.x0 - p, y0: r.y0 - p, x1: r.x1 + p, y1: r.y1 + p };
+  }
+  function drawRegion(ctx2, v, dpr) {
+    const r = S.region; if (!r) return;
+    ctx2.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const [ax, ay] = toScreen(r.x0, r.y1), [bx, by] = toScreen(r.x1, r.y0);
+    const W = canvas._cssW, H = canvas._cssH;
+    ctx2.fillStyle = 'rgba(255,255,255,.78)';
+    ctx2.fillRect(0, 0, W, Math.max(0, ay)); ctx2.fillRect(0, by, W, Math.max(0, H - by));
+    ctx2.fillRect(0, ay, Math.max(0, ax), by - ay); ctx2.fillRect(bx, ay, Math.max(0, W - bx), by - ay);
+    ctx2.setLineDash([6, 4]); ctx2.lineWidth = 1.5; ctx2.strokeStyle = '#2e86c1'; ctx2.strokeRect(ax, ay, bx - ax, by - ay); ctx2.setLineDash([]);
   }
 
   $('fpcSend').addEventListener('click', () => {
-    const tot = totals().net;   // 마루 시공면적(총 − 가구)을 보낸다
-    if (!(tot > 0)) { setHint('보낼 면적이 없습니다. 먼저 방을 측정해 주세요.', true); return; }
+    const t = computeTotal(), tot = t ? t.tot : 0;   // 체크한 것만 더한 마루 면적 합계
+    if (!(tot > 0)) { setHint('보낼 면적이 없습니다. 평면도를 고르고 마루를 체크해 주세요.', true); return; }
     if (typeof setTab !== 'function' || !$('calcAreaInput')) return;
     setTab('calculatorTab');
     const modeSel = $('calcInputModeSelect');
     if (modeSel) { modeSel.value = 'sqm'; modeSel.dispatchEvent(new Event('change')); }
     const inp = $('calcAreaInput');
     inp.value = tot.toFixed(2); inp.dispatchEvent(new Event('input'));
-    toast(`마루 시공면적 ${tot.toFixed(2)}㎡ (${(tot / PY_M2).toFixed(2)}평)를 견적 계산기에 넣었습니다`);
+    toast(`마루 면적 ${tot.toFixed(2)}㎡ (${(tot / PY_M2).toFixed(2)}평)를 견적 계산기에 넣었습니다`);
   });
 
   // 탭이 보일 때 캔버스 크기 맞추기
