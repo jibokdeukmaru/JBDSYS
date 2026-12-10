@@ -4687,7 +4687,7 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
       <div class="fpc-bar">
         <span class="fpc-file" id="fpcFileName"></span>
         <button type="button" class="fpc-btn on" data-fpc-mode="fill" title="방 안쪽을 클릭하면 벽으로 둘러싸인 면적을 자동으로 잡습니다">영역 클릭</button>
-        <button type="button" class="fpc-btn" id="fpcBoxSel" title="켜 두면 화면을 끌 때 사각형으로 선택합니다. 사각형 안에 완전히 들어온 방을 한꺼번에 잡습니다 (PC는 Shift+드래그로도 됨)">드래그 선택</button>
+        <button type="button" class="fpc-btn" id="fpcBoxSel" title="켜 두면 화면을 끌 때 사각형으로 선택합니다. 사각형을 시공 범위로 보고 안쪽 바닥을 한꺼번에 잡습니다. 벽선이 끊겨 밖으로 이어진 바닥도 사각형 테두리까지 잡습니다 (PC는 Shift+드래그로도 됨)">드래그 선택</button>
         <button type="button" class="fpc-btn" data-fpc-mode="poly" title="모서리를 차례로 클릭해서 직접 그립니다">직접 그리기</button>
         <button type="button" class="fpc-btn" data-fpc-mode="wall" title="문 등 뚫린 곳을 선으로 막습니다 (두 점 클릭)">막기 선</button>
         <button type="button" class="fpc-btn" data-fpc-mode="fur" title="가구 시공면적에 넣을 가구를 고릅니다 (가구를 눌러 넣기/빼기)">가구 지정</button>
@@ -19991,7 +19991,7 @@ async function _ivRenderUnsettledView(body, flags) {
 
   // ── 모드 ──
   const HINTS = {
-    fill: '방 안쪽을 클릭하면 벽으로 둘러싸인 바닥면적을 잡습니다. 문 쪽이 뚫려 있어 안 잡히면 [막기 선]으로 막아 주세요. (휠: 확대/축소 · 끌기: 이동) · Shift+드래그 또는 [드래그 선택]: 사각형 안의 방 한꺼번에',
+    fill: '방 안쪽을 클릭하면 벽으로 둘러싸인 바닥면적을 잡습니다. 문 쪽이 뚫려 있어 안 잡히면 [막기 선]으로 막아 주세요. (휠: 확대/축소 · 끌기: 이동) · Shift+드래그 또는 [드래그 선택]: 사각형(시공 범위) 안 바닥 한꺼번에',
     poly: '방 모서리를 차례로 클릭하세요. 선 끝점에 자동으로 붙습니다. 첫 점을 다시 클릭하거나 [완료]·더블클릭·Enter로 마칩니다. (Shift: 수평/수직 고정)',
     fur: '가구를 누르면 가구 시공면적에서 빼고(빨간 점선), 다시 누르면 넣습니다(갈색). 닫힌 외곽선으로 그려진 가구만 잡힙니다. 가구 레이어가 꺼져 있으면 안 보입니다.',
     wall: '뚫린 곳 양 끝을 클릭해서 막기 선을 긋습니다(빨간 선). 막기 선은 영역 클릭에만 쓰입니다. 잘못 그은 선은 그 위를 다시 클릭하면 지워집니다.'
@@ -20008,7 +20008,7 @@ async function _ivRenderUnsettledView(body, flags) {
   $('fpcBoxSel').addEventListener('click', () => {
     const on = !S.boxSel; if (S.mode !== 'fill') setMode('fill');
     S.boxSel = on; $('fpcBoxSel').classList.toggle('on', on);
-    setHint(on ? '사각형으로 끌어서 방들을 감싸세요. 사각형 안에 완전히 들어온 닫힌 영역만 잡힙니다. (끄면 다시 끌기 = 화면 이동)' : HINTS.fill);
+    setHint(on ? '시공할 범위를 사각형으로 끌어 주세요. 사각형 안 바닥을 모두 잡고, 벽선이 끊겨 밖으로 이어진 바닥은 사각형 테두리에서 잘라 잡습니다. (끄면 다시 끌기 = 화면 이동)' : HINTS.fill);
   });
   $('fpcUndo').addEventListener('click', () => { S.draft.pop(); updDrawCtl(); draw(); });
   $('fpcCancel').addEventListener('click', () => { S.draft = []; updDrawCtl(); draw(); });
@@ -20165,7 +20165,8 @@ async function _ivRenderUnsettledView(body, flags) {
   }
 
   // ── 영역 클릭(채우기) ──
-  function rasterize(x0, y0, x1, y1, maxSide) {
+  //  extra: 이번 계산에만 벽처럼 그릴 선 [x1,y1,x2,y2] 목록 (드래그 선택의 사각형 테두리 등)
+  function rasterize(x0, y0, x1, y1, maxSide, extra) {
     const span = Math.max(x1 - x0, y1 - y0);
     const px = span / maxSide;
     const W = Math.max(8, Math.ceil((x1 - x0) / px)), H = Math.max(8, Math.ceil((y1 - y0) / px));
@@ -20176,6 +20177,7 @@ async function _ivRenderUnsettledView(body, flags) {
     c.lineWidth = 2 * px; c.strokeStyle = '#000'; c.lineCap = 'round'; c.lineJoin = 'round';
     c.stroke(S.paths);
     if (S.walls.length) { c.beginPath(); S.walls.forEach(w => { c.moveTo(w[0], w[1]); c.lineTo(w[2], w[3]); }); c.stroke(); }
+    if (extra && extra.length) { c.beginPath(); extra.forEach(w => { c.moveTo(w[0], w[1]); c.lineTo(w[2], w[3]); }); c.stroke(); }
     const d = c.getImageData(0, 0, W, H).data;
     const wall = new Uint8Array(W * H);
     for (let i = 0, j = 0; i < wall.length; i++, j += 4) wall[i] = d[j] < 200 ? 1 : 0;
@@ -20232,12 +20234,13 @@ async function _ivRenderUnsettledView(body, flags) {
   }
   // 1차로 찾은 영역(R,F)을 고해상도로 다시 잡아 측정 목록에 추가. minM2보다 작으면 false
   //  opt.check: 고해상도 결과가 1차와 크게 다르면(다른 칸으로 새어 나감) 1차 결과를 쓴다 — 드래그 선택용
+  //  opt.clip: 고해상도 계산에도 같은 막는 선(드래그 사각형 테두리)을 그린다 / opt.clipped: 목록에 '범위에서 잘림' 표시
   function addFromFlood(R, F, wx, wy, minM2, opt) {
     // 2차: 찾은 영역만 고해상도로 다시 → 정확도 향상
     const pad = 6;
     const rx0 = R.x0 + (F.minX - pad) * R.px, rx1 = R.x0 + (F.maxX + 1 + pad) * R.px;
     const ry1 = R.y1 - (F.minY - pad) * R.px, ry0 = R.y1 - (F.maxY + 1 + pad) * R.px;
-    const R2 = rasterize(rx0, ry0, rx1, ry1, 2000);
+    const R2 = rasterize(rx0, ry0, rx1, ry1, 2000, opt && opt.clip);
     let F2 = R2.px < R.px * 0.9 ? flood(R2, Math.floor((wx - R2.x0) / R2.px), Math.floor((R2.y1 - wy) / R2.px)) : null;
     if (F2 && opt && opt.check) { const k = (F2.n * R2.px * R2.px) / (F.n * R.px * R.px); if (k < 0.75 || k > 1.3) F2 = null; }
     let RR = R, FF = F;
@@ -20273,11 +20276,14 @@ async function _ivRenderUnsettledView(body, flags) {
     ic.putImageData(id, 0, 0);
     const cx = RR.x0 + (sx / cnt + 0.5) * RR.px, cy = RR.y1 - (sy / cnt + 0.5) * RR.px;
     const inMask = p => { const x = Math.floor((p[0] - RR.x0) / RR.px), y = Math.floor((RR.y1 - p[1]) / RR.px); return x >= 0 && y >= 0 && x < W && y < H && !!m[y * W + x]; };
-    addItem({ mask: { img, x0: RR.x0, y1: RR.y1, px: RR.px }, areaDU, cx, cy, color, name: roomNameIn(inMask) || nextName('영역 ') }, opt && opt.quiet);
+    addItem({ mask: { img, x0: RR.x0, y1: RR.y1, px: RR.px }, areaDU, cx, cy, color, name: roomNameIn(inMask) || nextName('영역 '), clipped: !!(opt && opt.clipped) }, opt && opt.quiet);
     return true;
   }
 
   // ── 드래그 선택(2026-12-09): 사각형 안에 완전히 들어온 닫힌 영역을 한꺼번에 잡기 ──
+  //  ★ 2026-12-10: 드래그한 사각형 = 시공 범위. 마루는 벽선이 끊긴 곳(입구·개구부)에서도 이어서 깔리므로
+  //    밖으로 이어진 바닥도 빼지 않고 사각형 테두리에서 잘라 잡는다(테두리를 벽처럼 그림 → 선 두께 보정도 똑같이 맞음).
+  //    잘린 영역은 목록에 '범위에서 잘림' 표시, 사각형에 들어간 건물 바깥 여백은 사용자가 ×로 뺀다.
   //  사각형 범위만 그림으로 바꿔 빈칸 덩어리를 모두 찾고(라벨링), 사각형 테두리에 닿은 덩어리(밖으로 이어짐),
   //  너무 작은 조각(벽 두께 틈·해치 칸), 이미 잡은 곳, 다른 영역에 사방이 둘러싸인 안쪽 도형(가구·기둥)은 뺀다.
   //  남은 덩어리는 영역 클릭과 같은 addFromFlood로 하나씩 추가 → 면적 계산·이름·구멍 옵션이 클릭과 똑같다.
@@ -20304,8 +20310,13 @@ async function _ivRenderUnsettledView(body, flags) {
   }
   async function boxFill(ax, ay, bx, by) {
     const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), y0 = Math.min(ay, by), y1 = Math.max(ay, by);
-    const R = rasterize(x0, y0, x1, y1, 2000);
+    const border = [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]];
+    const bp = Math.max(x1 - x0, y1 - y0) / 2000 * 6; // 테두리 바깥 여유(약 6칸) — 테두리 선이 그림 안에 온전히 들어오게
+    const R = rasterize(x0 - bp, y0 - bp, x1 + bp, y1 + bp, 2000, border);
     const { W, H, wall } = R;
+    // 테두리 선에 붙은 덩어리 = 사각형 밖으로 이어지던 영역(범위에서 잘림)
+    const bx0 = (x0 - R.x0) / R.px, bx1 = (x1 - R.x0) / R.px, byT = (R.y1 - y1) / R.px, byB = (R.y1 - y0) / R.px;
+    const clippedOf = c => c.minX <= bx0 + 3 || c.maxX >= bx1 - 3 || c.minY <= byT + 3 || c.maxY >= byB - 3;
     const lab = new Int32Array(W * H); const comps = [null];
     // 빈칸 덩어리 라벨링(스캔라인)
     for (let s = 0; s < W * H; s++) {
@@ -20352,12 +20363,13 @@ async function _ivRenderUnsettledView(body, flags) {
       while (x >= 0 && y >= 0 && x < W && y < H && !lab[y * W + x]) { x += dx; y += dy; }
       return (x >= 0 && y >= 0 && x < W && y < H) ? lab[y * W + x] : -1;
     };
-    let nEdge = 0, nInner = 0, nDone = 0, nSmall = 0, nOver = 0;
+    let nClip = 0, nInner = 0, nDone = 0, nSmall = 0, nOver = 0, addedClip = 0;
     const cand = [];
     for (let i = 1; i < comps.length; i++) {
       const c = comps[i];
-      if (c.edge) { if (c.n * pxA >= BOX_MIN_M2) nEdge++; continue; }
+      if (c.edge) continue; // 테두리 선 바깥 여유 띠
       if (c.n * pxA < BOX_MIN_M2) { nSmall++; continue; }
+      if (clippedOf(c)) { c.clipped = true; nClip++; }
       cand.push(c);
     }
     cand.sort((a, b) => b.n - a.n);
@@ -20368,23 +20380,23 @@ async function _ivRenderUnsettledView(body, flags) {
       const [wx, wy] = toW(sd[0], sd[1]);
       if (inMeasured([wx, wy])) { nDone++; continue; }
       const r = [ray(sd[0], sd[1], -1, 0, c.id), ray(sd[0], sd[1], 1, 0, c.id), ray(sd[0], sd[1], 0, -1, c.id), ray(sd[0], sd[1], 0, 1, c.id)];
-      if (r[0] > 0 && r.every(v => v === r[0])) { nInner++; continue; }
+      // 테두리에 닿아 잘린 덩어리는 안쪽 도형이 아니다(사방 광선이 테두리 바깥 띠에서 같은 값으로 끝나므로 따로 뺌)
+      if (!c.clipped && r[0] > 0 && !comps[r[0]].edge && r.every(v => v === r[0])) { nInner++; continue; }
       if (added >= BOX_MAX) { nOver++; continue; }
       const m = new Uint8Array(W * H);
       for (let y = c.minY; y <= c.maxY; y++) for (let x = c.minX; x <= c.maxX; x++) if (lab[y * W + x] === c.id) m[y * W + x] = 1;
       const F = { m, n: c.n, edge: false, minX: c.minX, maxX: c.maxX, minY: c.minY, maxY: c.maxY };
-      if (addFromFlood(R, F, wx, wy, BOX_MIN_M2, { check: true, quiet: true })) added++;
+      if (addFromFlood(R, F, wx, wy, BOX_MIN_M2, { check: true, quiet: true, clip: border, clipped: !!c.clipped })) { added++; if (c.clipped) addedClip++; }
       if (added % 5 === 0) { setHint(`영역 찾는 중... ${added}개`); await new Promise(r2 => setTimeout(r2, 0)); }
     }
     renderItems(); draw();
     const ex = [];
-    if (nEdge) ex.push(`사각형 밖으로 이어진 영역 ${nEdge}개`);
     if (nInner) ex.push(`다른 영역 안쪽 도형(가구·기둥 등) ${nInner}개`);
     if (nDone) ex.push(`이미 잡은 곳 ${nDone}개`);
     if (nOver) ex.push(`한 번에 ${BOX_MAX}개를 넘은 ${nOver}개`);
     if (!added && nDone && nDone + nInner >= cand.length) setHint('사각형 안의 닫힌 영역은 이미 모두 잡혀 있습니다.');
-    else if (!added) setHint('사각형 안에 완전히 닫힌 영역이 없습니다.' + (ex.length ? ' (제외: ' + ex.join(' · ') + ')' : '') + ' 방이 사각형 안에 다 들어오게 끌어 주세요.', true);
-    else setHint(`${added}개 영역을 잡았습니다.` + (ex.length ? ' 제외: ' + ex.join(' · ') + '.' : '') + ' 필요 없는 건 목록에서 × 로 빼세요.');
+    else if (!added) setHint('사각형 안에서 잡을 바닥이 없습니다.' + (ex.length ? ' (제외: ' + ex.join(' · ') + ')' : ''), true);
+    else setHint(`${added}개 영역을 잡았습니다.` + (addedClip ? ` 그중 ${addedClip}개는 사각형 테두리에서 잘렸습니다(벽선 없이 이어진 바닥).` : '') + (ex.length ? ' 제외: ' + ex.join(' · ') + '.' : '') + ' 건물 바깥 여백 등 필요 없는 건 목록에서 × 로 빼세요.');
   }
 
   // ── 측정 목록 ──
@@ -20402,7 +20414,7 @@ async function _ivRenderUnsettledView(body, flags) {
       return `<div class="fpc-item" data-id="${it.id}">
         <span class="dot" style="background:${it.color}"></span>
         <input type="text" value="${escHtml(it.name)}" data-act="name">
-        <span class="ar">${it.sign < 0 ? '−' : ''}${m2.toFixed(2)}㎡<small>${(m2 / PY_M2).toFixed(2)}평${it.furDU > 0 ? ' · 가구 ' + (it.furDU * u2).toFixed(2) : ''}</small></span>
+        <span class="ar">${it.sign < 0 ? '−' : ''}${m2.toFixed(2)}㎡<small>${(m2 / PY_M2).toFixed(2)}평${it.furDU > 0 ? ' · 가구 ' + (it.furDU * u2).toFixed(2) : ''}${it.clipped ? ' · 범위에서 잘림' : ''}</small></span>
         <button type="button" data-act="sign" class="${it.sign < 0 ? 'minus' : ''}" title="${it.sign < 0 ? '빼기(제외) → 더하기로 바꾸기' : '더하기 → 빼기(제외)로 바꾸기'}">${it.sign < 0 ? '−' : '+'}</button>
         <button type="button" data-act="del" title="삭제">×</button>
       </div>`;
