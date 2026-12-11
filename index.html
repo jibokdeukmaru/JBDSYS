@@ -24502,7 +24502,8 @@ if ('serviceWorker' in navigator) {
     renderEmailAttachList();
   };
 
-  const _EM_DIRECT_ATTACH_MAX = 18 * 1024 * 1024;
+  // (2026-12-11) 18MB→10MB: 9.6MB 첨부 발송 중 메일 서버가 죽은 일이 있어 여유를 둔다. 넘으면 드라이브 링크
+  const _EM_DIRECT_ATTACH_MAX = 10 * 1024 * 1024;
   function _emDirectAttachTotal() { return _emailAttachments.filter(f => !f.drive).reduce((s, f) => s + (f.size || 0), 0); }
 
   // 큰 첨부 1개를 드라이브에 올리고 공유 링크를 받는다 — 파일은 브라우저 → 구글로 바로 올라가서 메일 서버 한도와 무관
@@ -24537,7 +24538,7 @@ if ('serviceWorker' in navigator) {
     const msgEl = document.getElementById('emAttachMsg');
     let toDrive = 0;
     for (const file of files) {
-      // ★ (2026-12-09) 메일에 직접 붙이는 첨부는 합계 18MB까지 — 넘으면 Gmail처럼 드라이브에 올리고 링크로 보낸다
+      // ★ (2026-12-09) 메일에 직접 붙이는 첨부는 합계 10MB까지(12/11 변경) — 넘으면 Gmail처럼 드라이브에 올리고 링크로 보낸다
       //   (메일 서버 요청 한도 32MB·Gmail 첨부 한도 25MB 때문에 32MB zip이 "Failed to fetch"로 실패하던 문제)
       if (_emDirectAttachTotal() + file.size > _EM_DIRECT_ATTACH_MAX) {
         _emailAttachments.push({ name: file.name, mimeType: file.type || 'application/octet-stream', size: file.size, drive: true, file });
@@ -24765,7 +24766,11 @@ if ('serviceWorker' in navigator) {
           driveLinks
         })
       });
-      const data = await res.json();
+      // ★ (2026-12-11) 서버가 JSON 대신 "Internal Server Error" 같은 글자를 주면 영어 JSON 오류 대신 한글 안내
+      const resText = await res.text();
+      let data;
+      try { data = JSON.parse(resText); }
+      catch (pe) { throw new Error('메일 서버 오류(' + res.status + '). 보낸메일함에 이미 보내졌는지 확인한 뒤 다시 보내주세요.'); }
       if (data.status === 'ok') {
         if (msgEl) { msgEl.textContent = '발송 완료!'; msgEl.style.color='#1a7a45'; }
         saveEmailLog({ from, to, cc, subject, body, sentAt: new Date().toISOString() });

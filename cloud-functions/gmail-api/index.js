@@ -5,6 +5,7 @@
 //   첫 응답이 수 초씩 늦었다 — Gmail 전용 패키지로 바꿈(사용법 동일: gmail({version}), auth.JWT).
 const { gmail: gmailApiFactory, auth: googleAuth } = require('@googleapis/gmail');
 const admin = require('firebase-admin');
+const { Readable } = require('stream');
 if (!admin.apps.length) admin.initializeApp();
 
 const SA_EMAIL = process.env.GMAIL_SA_EMAIL;
@@ -171,6 +172,17 @@ function mimeEncodeHeader(str) {
   str = String(str || '');
   if (!/[^\x00-\x7F]/.test(str)) return str;
   return '=?UTF-8?B?' + Buffer.from(str, 'utf8').toString('base64') + '?=';
+}
+
+// ★ (2026-12-11) 첨부 파일명 헤더 — 쉼표·세미콜론·한글 등이 든 이름("18003,19001.zip")도 안전하게.
+//   name/filename에 ASCII 대체 이름(따옴표 안)을 넣고, 원래 이름은 RFC 2231 filename*=UTF-8''... 로 함께 보낸다.
+function mimeFilenameParams(name) {
+  const clean = String(name || 'attachment').replace(/[\r\n"\\]/g, '').trim() || 'attachment';
+  const ascii = /^[\x20-\x7E]*$/.test(clean) && !/[,;]/.test(clean);
+  if (ascii) return { ct: 'name="' + clean + '"', cd: 'filename="' + clean + '"' };
+  const enc = encodeURIComponent(clean).replace(/['()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  const b = mimeEncodeHeader(clean);
+  return { ct: 'name="' + b + '"', cd: 'filename="' + b + '"; filename*=UTF-8\'\'' + enc };
 }
 
 // ★ (2026-09-30) 본문을 무조건 UTF-8로 읽어서 EUC-KR(ks_c_5601) 한글 메일이 깨지던 문제 —
@@ -711,6 +723,15 @@ async function unblockSender(p) {
   }
 }
 
+// Gmail 업로드 엔드포인트(최대 35MB)로 메일 원문을 그대로 보낸다 — raw(base64url) JSON보다 메모리·용량 여유
+function sendRawMessage(gmail, rawBuf, threadId) {
+  return gmail.users.messages.send({
+    userId: 'me',
+    requestBody: threadId ? { threadId } : {},
+    media: { mimeType: 'message/rfc822', body: Readable.from([rawBuf]) }
+  });
+}
+
 async function sendEmailFromERP(p) {
   const to = (p.to || '').trim();
   const cc = (p.cc || '').trim();
@@ -773,24 +794,37 @@ async function sendEmailFromERP(p) {
     'Content-Transfer-Encoding: base64\r\n\r\n' +
     Buffer.from(htmlBody, 'utf8').toString('base64').replace(/(.{76})/g, '$1\r\n')
   );
+  // ★ (2026-12-11) 큰 첨부(9.6MB zip)에서 함수가 메모리 부족으로 죽던 문제 — 예전엔 첨부 문자열을
+  //   정규식 줄바꿈·전체 문자열 결합·base64url 재인코딩으로 여러 벌 복사했다. 이제 첨부마다 76자 줄
+  //   Buffer를 한 번만 만들고 전체를 Buffer.concat, Gmail에는 base64url 없이 원본(message/rfc822)으로 업로드한다.
+  const bufs = [Buffer.from(headerLines.join('\r\n') + '\r\n\r\n' + parts.join('\r\n\r\n'), 'utf8')];
   attachments.forEach((f) => {
-    const data = String(f.data || '').split(',').pop();
-    const mimeType = f.mimeType || 'application/octet-stream';
-    const fname = (f.name || 'attachment').replace(/"/g, '');
+    const s = String(f.data || '');
+    const data = s.slice(s.indexOf(',') + 1); // data:...;base64, 접두어 제거 (없으면 전체)
+    f.data = null;
+    const mimeType = String(f.mimeType || 'application/octet-stream').replace(/[\r\n;"]/g, '');
+    const fn = mimeFilenameParams(f.name);
     const disposition = f._cid
-      ? 'Content-Disposition: inline; filename="' + fname + '"\r\n' + 'Content-ID: <' + f._cid + '>\r\n'
-      : 'Content-Disposition: attachment; filename="' + fname + '"\r\n';
-    parts.push(
-      '--' + boundary + '\r\n' +
-      'Content-Type: ' + mimeType + '; name="' + fname + '"\r\n' +
+      ? 'Content-Disposition: inline; ' + fn.cd + '\r\n' + 'Content-ID: <' + f._cid + '>\r\n'
+      : 'Content-Disposition: attachment; ' + fn.cd + '\r\n';
+    bufs.push(Buffer.from(
+      '\r\n\r\n--' + boundary + '\r\n' +
+      'Content-Type: ' + mimeType + '; ' + fn.ct + '\r\n' +
       disposition +
-      'Content-Transfer-Encoding: base64\r\n\r\n' +
-      data.replace(/(.{76})/g, '$1\r\n')
-    );
+      'Content-Transfer-Encoding: base64\r\n\r\n', 'utf8'));
+    const lines = Math.ceil(data.length / 76);
+    const out = Buffer.allocUnsafe(data.length + Math.max(0, lines - 1) * 2);
+    let o = 0;
+    for (let i = 0; i < data.length; i += 76) {
+      if (i) { out[o++] = 13; out[o++] = 10; }
+      o += out.write(data.slice(i, i + 76), o, 'latin1');
+    }
+    bufs.push(out.subarray(0, o));
   });
-
-  const raw = headerLines.join('\r\n') + '\r\n\r\n' + parts.join('\r\n\r\n') + '\r\n--' + boundary + '--';
-  const rawEncoded = Buffer.from(raw).toString('base64url');
+  bufs.push(Buffer.from('\r\n--' + boundary + '--', 'utf8'));
+  const rawBuf = Buffer.concat(bufs);
+  bufs.length = 0;
+  p.attachments = null;
 
   // ★ info@/sales@/rnd@는 실제 로그인 가능한 Gmail 사용자 계정이 아니라 구글 그룹이라,
   //   서비스계정이 그 주소 자체로 도메인 위임(impersonate)을 시도하면 "unauthorized_client"
@@ -801,11 +835,11 @@ async function sendEmailFromERP(p) {
   const gmail = gmailClientFor(senderEmail);
   try {
     try {
-      await gmail.users.messages.send({ userId: 'me', requestBody: threadId ? { raw: rawEncoded, threadId } : { raw: rawEncoded } });
+      await sendRawMessage(gmail, rawBuf, threadId);
     } catch (e) {
       // 스레드 ID가 이 메일함 것이 아니면(공유주소 등) Gmail이 거부할 수 있다 — 스레드 없이 한 번 더 보낸다
       if (!threadId) throw e;
-      await gmail.users.messages.send({ userId: 'me', requestBody: { raw: rawEncoded } });
+      await sendRawMessage(gmail, rawBuf, '');
     }
     return { status: 'ok' };
   } catch (err) {
