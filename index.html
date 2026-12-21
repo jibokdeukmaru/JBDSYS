@@ -4744,7 +4744,6 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
             <p class="fpc-adv-note">해치가 없는 바닥은 여기서 직접 잡으면 '마루 &gt; 직접 잡은 영역'으로 들어갑니다. 막기 선은 해치 없는 방(정보없음)을 나눌 때도 쓰입니다. 끝나면 위의 [마루 면적]을 눌러 돌아가세요.</p>
             <h4>레이어 <small style="font-weight:400;color:#aaa;">묶음 체크로 한 번에 켜고 끕니다 · 묶음을 바꾸면 마루·가구·기둥 분류도 다시 찾습니다</small></h4>
             <div class="fpc-layers" id="fpcLayers" style="max-height:320px;"></div>
-            <label class="fpc-opt" title="문 열림 호를 찾아 문이 닫힌 자리에 문턱선(주황 점선)을 긋고, 문을 경계로 구역을 나눕니다. 마루가 문을 지나 이어지면 [막기 선]에서 그 문턱선을 눌러 열어 주세요."><input type="checkbox" id="fpcDoorSplit" checked> 문 기준 구역 나누기 <small id="fpcDoorCnt" style="color:#999;"></small></label>
             <label class="fpc-opt"><input type="checkbox" id="fpcHoles" checked> (영역 클릭) 방 안의 기둥 등 닫힌 자리도 면적에 포함</label>
             <label class="fpc-opt"><input type="checkbox" id="fpcTexts" checked> 글자 표시</label>
           </details>
@@ -19751,7 +19750,7 @@ async function _ivRenderUnsettledView(body, flags) {
     if (!auto) auto = w > 3000 ? 4 : (w > 300 ? 5 : 6);
     S.unitAuto = auto; S.unitCode = auto;
     buildUnitSelect();
-    S.items = []; S.walls = []; S.draft = []; S.seq = 0; S.doors = null; S.doorOff = new Set();
+    S.items = []; S.walls = []; S.draft = []; S.seq = 0;
     buildSnapGrid();
     buildLayerList();
     buildPaths();
@@ -19867,7 +19866,7 @@ async function _ivRenderUnsettledView(body, flags) {
       for (let k = 2; k < a.length; k += 2) t.lineTo(a[k], a[k + 1]);
       if (pr.closed) t.closePath();
     }
-    S.paths = p; S.pathsN = q; S._fur = null; S.doors = null;   // 레이어 켜고 끄면 문도 다시 찾음
+    S.paths = p; S.pathsN = q; S._fur = null;
   }
 
   // 스냅용 격자 색인 (끝점·꼭짓점)
@@ -19957,15 +19956,6 @@ async function _ivRenderUnsettledView(body, flags) {
       ctx.beginPath(); S.walls.forEach(w => { ctx.moveTo(w[0], w[1]); ctx.lineTo(w[2], w[3]); });
       ctx.lineWidth = 3 / v.s; ctx.strokeStyle = '#e74c3c'; ctx.stroke();
     }
-    // 문턱선(문 기준 구역 나누기): 켜진 문 = 주황 점선, 클릭해서 연 문 = 회색 점선
-    if (doorSplitOn()) {
-      const ds = getDoors();
-      [[true, '#e67e22', 2.5], [false, '#b5b5b5', 1.5]].forEach(([on, col, lw]) => {
-        ctx.beginPath(); let n = 0;
-        ds.forEach(d => { if (!S.doorOff.has(d.key) !== on) return; d.th.forEach(w => { ctx.moveTo(w[0], w[1]); ctx.lineTo(w[2], w[3]); n++; }); });
-        if (n) { ctx.lineWidth = lw / v.s; ctx.strokeStyle = col; ctx.setLineDash([6 / v.s, 4 / v.s]); ctx.stroke(); ctx.setLineDash([]); }
-      });
-    }
     // 글자
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if ($('fpcTexts').checked && S.texts.length) {
@@ -20023,7 +20013,7 @@ async function _ivRenderUnsettledView(body, flags) {
     poly: '방 모서리를 차례로 클릭하세요. 선 끝점에 자동으로 붙습니다. 첫 점을 다시 클릭하거나 [완료]·더블클릭·Enter로 마칩니다. (Shift: 수평/수직 고정)',
     pick: '도면에서 마루·가구·기둥을 누르면 면적에 넣고 뺍니다(색 = 포함, 회색 = 제외). 오른쪽 목록 체크로도 됩니다. (휠: 확대/축소 · 끌기: 이동)',
     region: '마루 면적을 계산할 평면도 하나를 사각형으로 끌어 감싸 주세요. 범위 밖의 다른 시트·프레임·치수는 계산에서 빠집니다.',
-    wall: '뚫린 곳 양 끝을 클릭해서 막기 선을 긋습니다(빨간 선). 잘못 그은 선은 그 위를 다시 클릭하면 지워집니다. 자동으로 그은 문턱선(주황 점선)을 누르면 그 문만 열고(회색) 다시 누르면 막습니다.'
+    wall: '뚫린 곳 양 끝을 클릭해서 막기 선을 긋습니다(빨간 선). 막기 선은 영역 클릭에만 쓰입니다. 잘못 그은 선은 그 위를 다시 클릭하면 지워집니다.'
   };
   function setHint(msg, warn) { const h = $('fpcHint'); h.textContent = msg; h.style.color = warn ? '#c0392b' : '#555'; }
   function setMode(m) {
@@ -20143,13 +20133,6 @@ async function _ivRenderUnsettledView(body, flags) {
         const [wx, wy] = toWorld(sx, sy); const tol = 6 / S.view.s;
         const idx = S.walls.findIndex(w => segDist(wx, wy, w) < tol);
         if (idx >= 0) { S.walls.splice(idx, 1); draw(); analyzeSoon(); return; }
-        // 문턱선을 누르면 그 문만 열기/다시 닫기
-        const dh = doorSplitOn() ? getDoors().find(d => d.th.some(w => segDist(wx, wy, w) < tol)) : null;
-        if (dh) {
-          if (S.doorOff.has(dh.key)) S.doorOff.delete(dh.key); else S.doorOff.add(dh.key);
-          setHint(S.doorOff.has(dh.key) ? '이 문은 열어 두었습니다(회색 점선) — 양쪽 바닥이 한 구역으로 잡힙니다. 다시 누르면 막힙니다.' : '이 문을 다시 막았습니다(주황 점선) — 문 양쪽이 다른 구역으로 나뉩니다.');
-          draw(); analyzeSoon(); return;
-        }
         S.draft = [[p.x, p.y]];
       } else {
         const a = S.draft[0];
@@ -20164,90 +20147,6 @@ async function _ivRenderUnsettledView(body, flags) {
       S.draft.push([p.x, p.y]); updDrawCtl(); draw();
     }
   }
-  // ── 문 기준 구역 나누기(2026-12-11) ──
-  //  욕실처럼 문만 달린 방이 벽 틈(문 자리)으로 거실과 이어져 한 덩어리로 잡히던 문제.
-  //  문 열림 호(90° 안팎, 반지름 0.35~1.6m)를 찾아 '문이 닫혔을 때의 자리' = 경첩(호 중심) → 호 끝 선을 벽처럼 쓴다.
-  //  문짝 선(경첩에서 호 한쪽 끝까지 반지름 길이)이 있으면 문짝이 아닌 쪽 끝으로 한 줄,
-  //  문짝은 없지만 레이어·블록 이름이 문이면 양쪽 반지름 두 줄(문짝 자리 선은 방 안으로 뻗기만 해서 면적엔 영향 없음).
-  //  미닫이·개구부(호 없음)는 못 찾는다 → [막기 선]으로.
-  const DOOR_NAME = /DOOR|(^|[^A-Z])D(R|OR)?[-_ ]?\d|(^|[^A-Z])DR([^A-Z]|$)|^문|[-_ ]문|방문|현관문|욕실문|여닫이|도어/i;
-  function doorSplitOn() { const c = $('fpcDoorSplit'); return !c || c.checked; }
-  function getDoors() {
-    if (S.doors && S.doors.unit === S.unitCode) return S.doors.list;
-    const list = detectDoors();
-    S.doors = { unit: S.unitCode, list };
-    const el = $('fpcDoorCnt'); if (el) el.textContent = list.length ? `(문 ${list.length}개)` : '(찾은 문 없음)';
-    return list;
-  }
-  function circum(ax, ay, bx, by, cx, cy) {
-    const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-    if (Math.abs(d) < 1e-12) return null;
-    const a2 = ax * ax + ay * ay, b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
-    return [(a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d, (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d];
-  }
-  function detectDoors() {
-    const um = unitM(), out = [], seen = new Set();
-    const skipCat = c => c === 'note' || c === 'ceil' || c === 'floor';
-    const cands = [];
-    for (const pr of S.prims) {
-      if (!pr.arc || S.hidden.has(pr.layer) || skipCat(S.cat[pr.layer] || 'etc')) continue;
-      const a = pr.pts, n = a.length; if (n < 6) continue;
-      const m = Math.floor(n / 4) * 2;
-      const c = circum(a[0], a[1], a[m], a[m + 1], a[n - 2], a[n - 1]); if (!c) continue;
-      const r = Math.hypot(a[0] - c[0], a[1] - c[1]), rm = r * um;
-      if (rm < 0.35 || rm > 1.6) continue;
-      const v1 = [a[0] - c[0], a[1] - c[1]], v2 = [a[n - 2] - c[0], a[n - 1] - c[1]];
-      const sw = Math.acos(Math.max(-1, Math.min(1, (v1[0] * v2[0] + v1[1] * v2[1]) / (r * r)))) * 180 / Math.PI;
-      if (sw < 70 || sw > 110) continue;
-      const named = DOOR_NAME.test(pr.layer) || (pr.g && S.gName && DOOR_NAME.test(S.gName[pr.g] || '')) || S.cat[pr.layer] === 'door';
-      cands.push({ c, r, e1: [a[0], a[1]], e2: [a[n - 2], a[n - 1]], named });
-    }
-    if (!cands.length) return out;
-    // 문짝 찾기: 호 중심 근처에 끝점이 있는 직선(호가 아닌 선) — 중심 칸만 색인해서 가볍게
-    const cell = Math.max(...cands.map(d => d.r)) * 0.15;
-    const key = (x, y) => Math.floor(x / cell) + ',' + Math.floor(y / cell);
-    const want = new Set(); cands.forEach(d => { const gx = Math.floor(d.c[0] / cell), gy = Math.floor(d.c[1] / cell); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) want.add((gx + i) + ',' + (gy + j)); });
-    const idx = new Map();
-    for (const pr of S.prims) {
-      if (pr.arc || S.hidden.has(pr.layer) || skipCat(S.cat[pr.layer] || 'etc')) continue;
-      const a = pr.pts, n = a.length / 2;
-      for (let i = 0; i < n; i++) {
-        const k = key(a[2 * i], a[2 * i + 1]); if (!want.has(k)) continue;
-        let arr = idx.get(k); if (!arr) idx.set(k, arr = []);
-        const nb = [];
-        if (i + 1 < n) nb.push(i + 1); else if (pr.closed) nb.push(0);
-        if (i > 0) nb.push(i - 1); else if (pr.closed) nb.push(n - 1);
-        nb.forEach(j => arr.push([a[2 * i], a[2 * i + 1], a[2 * j], a[2 * j + 1]]));
-      }
-    }
-    for (const d of cands) {
-      const tc = d.r * 0.15, gx = Math.floor(d.c[0] / cell), gy = Math.floor(d.c[1] / cell);
-      let leafAt = 0;   // 1 = e1 쪽이 문짝, 2 = e2 쪽이 문짝
-      for (let i = -1; i <= 1 && !leafAt; i++) for (let j = -1; j <= 1 && !leafAt; j++) {
-        for (const s of (idx.get((gx + i) + ',' + (gy + j)) || [])) {
-          if (Math.hypot(s[0] - d.c[0], s[1] - d.c[1]) > tc) continue;
-          const L = Math.hypot(s[2] - s[0], s[3] - s[1]); if (L < d.r * 0.8 || L > d.r * 1.2) continue;
-          if (Math.hypot(s[2] - d.e1[0], s[3] - d.e1[1]) < tc) { leafAt = 1; break; }
-          if (Math.hypot(s[2] - d.e2[0], s[3] - d.e2[1]) < tc) { leafAt = 2; break; }
-        }
-      }
-      if (!leafAt && !d.named) continue;   // 문짝도 없고 이름도 문이 아니면 가구 곡선 등일 수 있어 건너뜀
-      const th = [];
-      if (leafAt !== 1) th.push([d.c[0], d.c[1], d.e1[0], d.e1[1]]);
-      if (leafAt !== 2) th.push([d.c[0], d.c[1], d.e2[0], d.e2[1]]);
-      const q = cell * 0.5, k = th.map(w => w.map(v => Math.round(v / q)).join(',')).sort().join('|');
-      if (seen.has(k)) continue; seen.add(k);
-      out.push({ key: k, th, cx: d.c[0], cy: d.c[1] });
-    }
-    return out;
-  }
-  // 영역 클릭·정보없음 방 찾기에 쓰는 '벽처럼 막는 선' = 막기 선 + 켜진 문턱선
-  function barriers() {
-    if (!doorSplitOn() || !S.prims.length) return S.walls;
-    const ds = getDoors().filter(d => !S.doorOff.has(d.key));
-    return ds.length ? S.walls.concat(...ds.map(d => d.th)) : S.walls;
-  }
-  { const c = $('fpcDoorSplit'); if (c) c.addEventListener('change', () => { draw(); analyzeSoon(); }); }
   function segDist(px, py, w) {
     const dx = w[2] - w[0], dy = w[3] - w[1]; const L = dx * dx + dy * dy;
     let t = L ? ((px - w[0]) * dx + (py - w[1]) * dy) / L : 0; t = Math.max(0, Math.min(1, t));
@@ -20299,8 +20198,7 @@ async function _ivRenderUnsettledView(body, flags) {
     c.setTransform(1 / px, 0, 0, -1 / px, -x0 / px, y1 / px);
     c.lineWidth = 2 * px; c.strokeStyle = '#000'; c.lineCap = 'round'; c.lineJoin = 'round';
     c.stroke(S.paths);
-    const _bars = barriers();
-    if (_bars.length) { c.beginPath(); _bars.forEach(w => { c.moveTo(w[0], w[1]); c.lineTo(w[2], w[3]); }); c.stroke(); }
+    if (S.walls.length) { c.beginPath(); S.walls.forEach(w => { c.moveTo(w[0], w[1]); c.lineTo(w[2], w[3]); }); c.stroke(); }
     if (extra && extra.length) { c.beginPath(); extra.forEach(w => { c.moveTo(w[0], w[1]); c.lineTo(w[2], w[3]); }); c.stroke(); }
     const d = c.getImageData(0, 0, W, H).data;
     const wall = new Uint8Array(W * H);
@@ -20540,7 +20438,7 @@ async function _ivRenderUnsettledView(body, flags) {
   }
   function renderItems() { userMasks(); renderTree(); }
   $('fpcClear').addEventListener('click', () => {
-    S.items = []; S.walls = []; S.draft = []; S.chk = {}; S.doorOff = new Set();
+    S.items = []; S.walls = []; S.draft = []; S.chk = {};
     analyzeSoon(); setHint('직접 잡은 영역·막기 선·체크를 모두 처음 상태로 되돌렸습니다.');
   });
 
@@ -20784,9 +20682,8 @@ async function _ivRenderUnsettledView(body, flags) {
   function detectRooms(G, covered) {
     const u2 = unitM() ** 2, pa = G.px * G.px * u2, um = unitM();
     const prims = S.prims.filter(pr => !S.hidden.has(pr.layer) && isBnd(pr) && primIn(pr));
-    const bars = barriers();
-    if (!prims.length && !bars.length) return [];
-    const bar = strokeMask(G, prims, bars), out = reachOutside(G, bar);
+    if (!prims.length && !S.walls.length) return [];
+    const bar = strokeMask(G, prims, S.walls), out = reachOutside(G, bar);
     const inSet = new Uint8Array(out.length); for (let i = 0; i < inSet.length; i++) inSet[i] = (!out[i] && !bar[i]) ? 1 : 0;
     const res = [];
     for (const c of components(G, inSet)) {
