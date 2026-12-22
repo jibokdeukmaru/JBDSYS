@@ -1595,6 +1595,7 @@ button { word-break:keep-all; }
       <button type="button" class="tab-btn" data-tab="noticeTab">전사게시판</button>
       <button type="button" class="tab-btn" id="wikiTabBtn" data-tab="wikiTab">지복득마루위키</button>
       <button type="button" class="tab-btn" data-tab="galleryTab">시공사례</button>
+      <button type="button" class="tab-btn" data-tab="libraryTab">자료실</button>
       <button type="button" class="tab-btn" data-tab="leaveTab" id="leaveTabBtn" style="display:none;">휴가신청</button>
       <button type="button" class="tab-btn" data-tab="leaveManagerTab" id="leaveManagerTabBtn" style="display:none;">연차관리</button>
       <button type="button" class="tab-btn" data-tab="smsTab" id="smsTabBtn" style="display:none;">문자발송</button>
@@ -2421,6 +2422,210 @@ button { word-break:keep-all; }
     </div>
   </div>
 </section>
+<!-- 자료실 (2026-12-22): 공유 드라이브 'ERP 자료실' 폴더의 파일을 보여주고 로그인한 직원만 내려받는다.
+     파일 추가·삭제는 구글드라이브에서 폴더에 직접 넣고 빼는 방식(ERP에는 올리기 기능 없음).
+     서버 = cloud-functions/drive-library (drive-gallery와 같은 서비스계정·인증). -->
+<style>
+.lib-wrap { border:1px solid #e5e5e5; border-radius:10px; background:#fff; overflow:hidden; }
+.lib-head { display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid #eee; flex-wrap:wrap; }
+.lib-crumbs { flex:1; min-width:180px; font-size:15px; font-weight:700; color:#222; }
+.lib-crumbs a { color:var(--brand, #2c7be5); cursor:pointer; text-decoration:none; font-weight:700; }
+.lib-crumbs a:hover { text-decoration:underline; }
+.lib-crumbs .sep { color:#bbb; margin:0 6px; font-weight:400; }
+.lib-head input { width:220px; max-width:100%; padding:7px 10px; border:1px solid #ddd; border-radius:6px; font-size:13px; }
+.lib-head button { padding:7px 12px; border:1px solid #ddd; background:#fafafa; border-radius:6px; cursor:pointer; font-size:13px; }
+.lib-head button:hover { background:#f0f0f0; }
+.lib-list { min-height:200px; }
+.lib-row { display:flex; align-items:center; gap:12px; padding:11px 14px; border-bottom:1px solid #f2f2f2; }
+.lib-row:hover { background:#fafcff; }
+.lib-row.folder { cursor:pointer; }
+.lib-ic { width:40px; height:40px; border-radius:8px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; color:#fff; letter-spacing:-0.3px; }
+.lib-ic.folder { background:#f5c04a; font-size:20px; }
+.lib-main { flex:1; min-width:0; }
+.lib-name { font-size:14px; font-weight:600; color:#222; word-break:break-all; }
+.lib-desc { font-size:12px; color:#888; margin-top:2px; white-space:pre-wrap; }
+.lib-meta { font-size:12px; color:#888; white-space:nowrap; text-align:right; min-width:120px; }
+.lib-dl { padding:7px 14px; border:none; border-radius:6px; background:var(--brand, #2c7be5); color:#fff; font-size:13px; font-weight:700; cursor:pointer; white-space:nowrap; min-width:72px; }
+.lib-dl:disabled { opacity:.75; cursor:default; }
+.lib-empty { padding:50px 20px; text-align:center; color:#999; font-size:14px; line-height:1.7; }
+.lib-foot { padding:10px 14px; font-size:12px; color:#999; background:#fcfcfc; border-top:1px solid #f0f0f0; }
+@media (max-width: 640px) {
+  .lib-head input { flex:1; width:auto; }
+  .lib-meta { display:none; }
+  .lib-name .lib-m-meta { display:block; font-size:11px; color:#999; font-weight:400; margin-top:2px; }
+}
+@media (min-width: 641px) { .lib-m-meta { display:none; } }
+</style>
+<section id="libraryTab" class="tab-panel" style="display:none;">
+  <div class="lib-wrap">
+    <div class="lib-head">
+      <div class="lib-crumbs" id="libCrumbs">자료실</div>
+      <input type="search" id="libSearch" placeholder="파일 이름 검색" autocomplete="off">
+      <button type="button" id="libRefreshBtn" title="구글드라이브에서 다시 불러오기">새로고침</button>
+    </div>
+    <div class="lib-list" id="libList"><div class="lib-empty">불러오는 중...</div></div>
+    <div class="lib-foot">파일 추가·삭제는 구글드라이브의 'ERP 자료실' 폴더에서 하면 여기에 바로 나타납니다.</div>
+  </div>
+</section>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const cache = {};            // folderId -> list response
+  let path = [];               // [{id, name}] from root to current folder
+  let cur = null;              // current list response
+  let inited = false;
+  const busy = {};             // fileId -> true while downloading
+
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = v => String(v || '').toLowerCase().replace(/\s+/g, '');
+  function fmtSize(b) {
+    if (!b) return '';
+    const u = ['B', 'KB', 'MB', 'GB']; let i = 0; let n = b;
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+    return (i === 0 ? n : n.toFixed(n < 10 ? 1 : 0)) + ' ' + u[i];
+  }
+  function fmtDate(t) {
+    if (!t) return '';
+    const d = new Date(t); if (isNaN(d)) return '';
+    const p = x => String(x).padStart(2, '0');
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  const EXT_COLORS = { exe: '#2c7be5', msi: '#2c7be5', apk: '#3ddc84', zip: '#7d5fb2', '7z': '#7d5fb2', egg: '#7d5fb2', alz: '#7d5fb2', rar: '#7d5fb2',
+    pdf: '#e5533d', doc: '#2b579a', docx: '#2b579a', hwp: '#1e88c8', hwpx: '#1e88c8', xls: '#217346', xlsx: '#217346', csv: '#217346',
+    ppt: '#d24726', pptx: '#d24726', jpg: '#f08a24', jpeg: '#f08a24', png: '#f08a24', gif: '#f08a24', dwg: '#c0392b', dxf: '#c0392b', mp4: '#555', mov: '#555', txt: '#888' };
+  function icon(name) {
+    const ext = (String(name).split('.').length > 1 ? String(name).split('.').pop() : '').toLowerCase();
+    const label = (ext || '파일').slice(0, 4).toUpperCase();
+    return '<div class="lib-ic" style="background:' + (EXT_COLORS[ext] || '#9aa4b1') + '">' + esc(label) + '</div>';
+  }
+  function toast(msg) { try { if (typeof showToast === 'function') return showToast(msg); } catch (e) {} console.warn(msg); }
+
+  async function load(folderId, fresh) {
+    const key = folderId || 'root';
+    if (!fresh && cache[key]) return cache[key];
+    const url = window.LIBRARY_API_URL + '/?action=list' + (folderId ? '&folderId=' + encodeURIComponent(folderId) : '') + (fresh ? '&fresh=1' : '');
+    const r = await fetch(url);
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (!r.ok || !j || j.status !== 'ok') throw new Error((j && j.message) || ('서버 오류 (' + r.status + ')'));
+    cache[key] = j;
+    if (!folderId) cache[j.rootId] = j;
+    return j;
+  }
+
+  function render() {
+    const list = $('libList');
+    if (!cur) return;
+    // breadcrumbs
+    const crumbs = [{ id: null, name: cur.rootName || '자료실' }].concat(path);
+    $('libCrumbs').innerHTML = crumbs.map((c, i) => i === crumbs.length - 1
+      ? '<span>' + esc(c.name) + '</span>'
+      : '<a data-lib-crumb="' + i + '">' + esc(c.name) + '</a><span class="sep">›</span>').join('');
+    const q = norm($('libSearch').value);
+    const folders = (cur.folders || []).filter(f => !q || norm(f.name).indexOf(q) >= 0);
+    const files = (cur.files || []).filter(f => !q || norm(f.name).indexOf(q) >= 0 || norm(f.description).indexOf(q) >= 0);
+    if (!folders.length && !files.length) {
+      list.innerHTML = '<div class="lib-empty">' + (q ? '검색 결과가 없습니다.' : '이 폴더에는 아직 파일이 없습니다.<br>구글드라이브의 자료실 폴더에 파일을 넣으면 여기에 나타납니다.') + '</div>';
+      return;
+    }
+    let h = '';
+    folders.forEach(f => {
+      h += '<div class="lib-row folder" data-lib-folder="' + esc(f.id) + '" data-lib-name="' + esc(f.name) + '">'
+        + '<div class="lib-ic folder">📁</div><div class="lib-main"><div class="lib-name">' + esc(f.name) + '</div>'
+        + (f.description ? '<div class="lib-desc">' + esc(f.description) + '</div>' : '') + '</div><div class="lib-meta">폴더</div></div>';
+    });
+    files.forEach(f => {
+      const meta = [fmtSize(f.size), fmtDate(f.modifiedTime)].filter(Boolean).join(' · ');
+      h += '<div class="lib-row">' + icon(f.name)
+        + '<div class="lib-main"><div class="lib-name">' + esc(f.name) + '<span class="lib-m-meta">' + esc(meta) + '</span></div>'
+        + (f.description ? '<div class="lib-desc">' + esc(f.description) + '</div>' : '') + '</div>'
+        + '<div class="lib-meta">' + esc(fmtSize(f.size)) + '<br>' + esc(fmtDate(f.modifiedTime)) + '</div>'
+        + '<button type="button" class="lib-dl" data-lib-dl="' + esc(f.id) + '"' + (busy[f.id] ? ' disabled' : '') + '>' + (busy[f.id] ? '받는 중' : '받기') + '</button></div>';
+    });
+    list.innerHTML = h;
+  }
+
+  async function open(folderId, fresh) {
+    const list = $('libList');
+    if (!cache[folderId || 'root'] || fresh) list.innerHTML = '<div class="lib-empty">불러오는 중...</div>';
+    try {
+      cur = await load(folderId, fresh);
+      render();
+    } catch (e) {
+      list.innerHTML = '<div class="lib-empty">자료실을 불러오지 못했습니다.<br><small>' + esc(e.message) + '</small><br><br>'
+        + '<button type="button" class="lib-dl" id="libRetryBtn">다시 시도</button></div>';
+      const b = $('libRetryBtn'); if (b) b.onclick = () => open(folderId, true);
+    }
+  }
+
+  async function download(fileId, btn) {
+    if (busy[fileId]) return;
+    const f = (cur && cur.files || []).find(x => x.id === fileId);
+    const name = f ? f.name : 'download';
+    busy[fileId] = true;
+    btn.disabled = true; btn.textContent = '받는 중';
+    try {
+      const r = await fetch(window.LIBRARY_API_URL + '/?action=download&fileId=' + encodeURIComponent(fileId));
+      if (!r.ok) {
+        let j = null; try { j = await r.json(); } catch (e) {}
+        throw new Error((j && j.message) || ('서버 오류 (' + r.status + ')'));
+      }
+      const total = Number(r.headers.get('X-File-Size')) || (f && f.size) || 0;
+      let blob;
+      if (r.body && r.body.getReader) {
+        const reader = r.body.getReader(); const parts = []; let got = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push(value); got += value.length;
+          if (total) btn.textContent = Math.min(99, Math.floor(got * 100 / total)) + '%';
+        }
+        blob = new Blob(parts, { type: (f && f.mimeType) || 'application/octet-stream' });
+      } else blob = await r.blob();
+      if (total && blob.size !== total) throw new Error('파일을 끝까지 받지 못했습니다. 다시 시도해 주세요.');
+      btn.textContent = '저장 중';
+      await window.appSaveBlob(blob, name);
+    } catch (e) {
+      toast('받지 못했습니다: ' + e.message);
+    } finally {
+      busy[fileId] = false;
+      btn.disabled = false; btn.textContent = '받기';
+    }
+  }
+
+  function bind() {
+    $('libList').addEventListener('click', e => {
+      const dl = e.target.closest('[data-lib-dl]');
+      if (dl) { download(dl.getAttribute('data-lib-dl'), dl); return; }
+      const row = e.target.closest('[data-lib-folder]');
+      if (row) {
+        path.push({ id: row.getAttribute('data-lib-folder'), name: row.getAttribute('data-lib-name') });
+        $('libSearch').value = '';
+        open(row.getAttribute('data-lib-folder'));
+      }
+    });
+    $('libCrumbs').addEventListener('click', e => {
+      const a = e.target.closest('[data-lib-crumb]');
+      if (!a) return;
+      const i = Number(a.getAttribute('data-lib-crumb'));
+      path = path.slice(0, i);   // crumb 0 = root
+      $('libSearch').value = '';
+      open(path.length ? path[path.length - 1].id : null);
+    });
+    $('libSearch').addEventListener('input', render);
+    $('libRefreshBtn').addEventListener('click', () => {
+      Object.keys(cache).forEach(k => delete cache[k]);
+      open(path.length ? path[path.length - 1].id : null, true);
+    });
+  }
+
+  window._libInit = function () {
+    if (!inited) { inited = true; bind(); open(null); return; }
+    // 다시 들어올 때는 화면 유지 + 조용히 최신 목록 확인
+    const id = path.length ? path[path.length - 1].id : null;
+    load(id, true).then(j => { cur = j; render(); }).catch(() => {});
+  };
+})();
+</script>
 <script>
 // ============================================================================
 // ★ 2026-11-05 앱(안드로이드 Capacitor WebView) 저장/인쇄 공통 함수
@@ -5543,6 +5748,9 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
   var GALLERY_ROOT_FOLDER_ID = '1o1_RerdhS31TcI-UYBdXmSXMQGR6TCEk'; // 바람시리즈 최상위 폴더(공유 드라이브)
   window.GALLERY_API_URL = GALLERY_API_URL;
   window.GALLERY_ROOT_FOLDER_ID = GALLERY_ROOT_FOLDER_ID;
+  // ★ 자료실(2026-12-22): cloud-functions/drive-library — 공유 드라이브 'ERP 자료실' 폴더 목록/다운로드
+  var LIBRARY_API_URL = 'https://drive-library-697700684649.asia-northeast3.run.app';
+  window.LIBRARY_API_URL = LIBRARY_API_URL;
   // ★ 코드에 저장된 최신 기본값을 별도로 보존 (하위호환용 참조)
   window._DEFAULT_RESERVE_URL = RESERVE_URL;
   window._DEFAULT_ERP_URL = ERP_URL;
@@ -5569,7 +5777,7 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
   var _INTERNAL_API_KEY = '71e2619e71f3ec1b4087d4f4d5e1b6a52a540e8a598c953c';
   GALLERY_API_KEY = _INTERNAL_API_KEY; // 다른 사내 백엔드와 같은 공유 비밀(Secret Manager: INTERNAL_API_KEY) 재사용
   window.GALLERY_API_KEY = GALLERY_API_KEY;
-  var _INTERNAL_BACKENDS = [RESERVE_URL, ERP_URL, SMS_URL, BOOKING_URL, SMS_CF_URL, GMAIL_CF_URL];
+  var _INTERNAL_BACKENDS = [RESERVE_URL, ERP_URL, SMS_URL, BOOKING_URL, SMS_CF_URL, GMAIL_CF_URL, LIBRARY_API_URL];
   window.SMS_CF_URL = SMS_CF_URL;
   (function() {
     var _origFetch = window.fetch.bind(window);
@@ -5598,7 +5806,7 @@ window._SCHEDULE_HTML_B64 = "PHRpdGxlPuyLnOqzteydvOyglTwvdGl0bGU+CjxtZXRhIGNoYXJ
         // 문자 서버(send-sms)·로그인 서버(auth-api)·휴가 서버(leave-api)도 같은 방식으로 로그인 직원만 허용하므로
         // 토큰을 같이 보낸다 — 단, 로그인 전에 쓰는 기능(로그인/아이디 찾기/비밀번호 찾기 문자)은 제외
         // ★ (2026-11-26 보안) Apps Script 배포(RESERVE/ERP/SMS/예약 관리용)도 이제 공유키 대신 로그인 토큰으로만 열린다
-        var _needTok = gUrl.indexOf(GMAIL_CF_URL) === 0 || gUrl.indexOf(SMS_CF_URL) === 0 || gUrl.indexOf(LEAVE_API_URL) === 0 || gUrl.indexOf(GALLERY_API_URL) === 0
+        var _needTok = gUrl.indexOf(GMAIL_CF_URL) === 0 || gUrl.indexOf(SMS_CF_URL) === 0 || gUrl.indexOf(LEAVE_API_URL) === 0 || gUrl.indexOf(GALLERY_API_URL) === 0 || gUrl.indexOf(LIBRARY_API_URL) === 0
           || gUrl.indexOf(RESERVE_URL) === 0 || gUrl.indexOf(ERP_URL) === 0 || gUrl.indexOf(SMS_URL) === 0 || gUrl.indexOf(BOOKING_URL) === 0
           || (gUrl.indexOf(AUTH_API_URL) === 0 && !/[?&]action=(login|findIdByNamePhone|resetPasswordBySms)(&|$)/.test(gUrl));
         if (_needTok) {
@@ -12203,7 +12411,7 @@ function xiParseForecast(wb) {
             // emailTab/wikiTab은 직원에게는 항상 표시하지만, 게스트에게는 설정에 따름
             if ((tab === 'emailTab' || tab === 'wikiTab') && role !== 'guest') return;
             // 시공내역은 직원 전용 — 직원에겐 항상 표시, 게스트에겐 절대 표시 안 함
-            if (tab === 'workHistoryTab') { if (role === 'guest') btn.style.display = 'none'; return; }
+            if (tab === 'workHistoryTab' || tab === 'libraryTab') { if (role === 'guest') btn.style.display = 'none'; return; }
             if (!allowed.includes(tab)) btn.style.display = 'none';
         });
     }
@@ -14648,7 +14856,7 @@ window.goHomeTab = function() {
     if (btn && btn.style.display === 'none') {
       // 탭 줄에서 개인적으로만 숨긴 탭(권한은 있음)은 복원 허용, 권한 자체가 없으면 불가
       if (window._isGuest || !u) return null;
-      if (t === 'workHistoryTab') return t; // 직원 전용 탭 — 개별 허용목록과 무관하게 직원이면 복원
+      if (t === 'workHistoryTab' || t === 'libraryTab') return t; // 직원 전용 탭 — 개별 허용목록과 무관하게 직원이면 복원
       const a = u.allowedTabs;
       const ok = isAdmin || a === 'ALL' || a == null || String(a).split(',').map(s => s.trim()).includes(t);
       if (!ok) return null;
@@ -14808,6 +15016,7 @@ function setTab(tabId, fromPopstate) {
     }
   }
   if (tabId === 'galleryTab' && typeof window._galInit === 'function') window._galInit();
+  if (tabId === 'libraryTab' && typeof window._libInit === 'function') window._libInit();
   if (tabId === 'stockBetaTab' && typeof window._loadStockBetaFrame === 'function') window._loadStockBetaFrame();
   if (tabId === 'scheduleTab' && typeof window._loadScheduleFrame === 'function') window._loadScheduleFrame();
   if (tabId === 'workHistoryTab' && typeof window._whOpen === 'function') window._whOpen();
@@ -14989,7 +15198,7 @@ const TAB_LABELS = {
   pricingTab:'단가표', calculatorTab:'계산기', stockBetaTab:'재고현황(예약/실시간)', scheduleTab:'시공일정표', workHistoryTab:'시공내역',
   invoiceTab:'견적서', consultTab:'쇼룸상담', reservationTab:'예약관리',
   cardScanTab:'명함스캐닝', contactsTab:'연락처', floorplanTab:'면적분석',
-  memoTab:'메모장', personalCalTab:'개인달력', noticeTab:'전사게시판', adminTab:'관리자', smsTab:'문자발송', emailTab:'이메일', leaveTab:'휴가신청', mySettingsTab:'내 설정', wikiTab:'지복득마루위키', galleryTab:'시공사례'
+  memoTab:'메모장', personalCalTab:'개인달력', noticeTab:'전사게시판', adminTab:'관리자', smsTab:'문자발송', emailTab:'이메일', leaveTab:'휴가신청', mySettingsTab:'내 설정', wikiTab:'지복득마루위키', galleryTab:'시공사례', libraryTab:'자료실'
 };
 
 // ── 내 홈 화면 설정 ──
@@ -15112,7 +15321,7 @@ const HAMBURGER_PERM_TABS = ['adminTab', 'approvalTab', 'smsTab', 'myInfoTab'];
 function _isHamburgerTabVisible(id) {
   const tabBtn = document.querySelector(`.tab-btn[data-tab="${id}"]`);
   if (!tabBtn) return false;
-  if (id === 'workHistoryTab' && window._isGuest) return false; // 시공내역 = 직원 전용
+  if ((id === 'workHistoryTab' || id === 'libraryTab') && window._isGuest) return false; // 시공내역·자료실 = 직원 전용
   if (HAMBURGER_PERM_TABS.includes(id)) {
     // 권한 탭은 display가 none이 아닐 때만 표시
     return tabBtn.style.display !== 'none';
