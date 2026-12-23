@@ -19447,13 +19447,13 @@ function _ivRenderQuoteRow(q, flags, locationLabel) {
           <div style="font-size:11px;color:#999;margin-top:3px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">${subtitle}</div>
         </div>
         <div style="display:flex;align-items:center;gap:6px;">
-          ${q.sharedWithDept ? '<span title="영업부 공유됨" style="font-size:11px;color:#1a7a45;font-weight:700;">공유중</span>' : ''}
+          ${'' /* (2026-12-23) 공유 여부와 상관없이 줄 길이가 같도록 '공유중' 자리와 버튼 폭을 항상 똑같이 잡는다 */}<span ${q.sharedWithDept ? 'title="영업부 공유됨"' : 'aria-hidden="true"'} style="font-size:11px;color:#1a7a45;font-weight:700;white-space:nowrap;${q.sharedWithDept ? '' : 'visibility:hidden;'}">공유중</span>
           <label title="계약금·중도금·정산금 모두 받은 현장" style="display:flex;align-items:center;gap:4px;font-size:11px;color:#555;cursor:${canManage ? 'pointer' : 'default'};" onclick="event.stopPropagation();">
             <input type="checkbox" ${q.completed ? 'checked' : ''} ${canManage ? '' : 'disabled'} onchange="_ivToggleCompleted('${q.id}', this.checked)"> 완료현장
           </label>
           ${canManage ? `<button type="button" class="secondary" style="font-size:11px;padding:4px 8px;" onclick="event.stopPropagation();_ivRenameQuote('${q.id}')">이름변경</button>` : ''}
           ${canManage ? `<button type="button" class="secondary" style="font-size:11px;padding:4px 8px;" onclick="event.stopPropagation();_ivMoveQuote('${q.id}')">이동</button>` : ''}
-          ${canManage ? `<button type="button" class="secondary" style="font-size:11px;padding:4px 8px;" onclick="event.stopPropagation();_ivToggleShare('${q.id}',${!q.sharedWithDept})">${q.sharedWithDept ? '공유해제' : '공유'}</button>` : ''}
+          ${canManage ? `<button type="button" class="secondary" style="font-size:11px;padding:4px 8px;" onclick="event.stopPropagation();_ivToggleShare('${q.id}',${!q.sharedWithDept})"><span style="display:inline-grid;white-space:nowrap;"><span aria-hidden="true" style="grid-area:1/1;visibility:hidden;">공유해제</span><span style="grid-area:1/1;">${q.sharedWithDept ? '공유해제' : '공유'}</span></span></button>` : ''}
           ${canManage ? `<button type="button" class="secondary" style="font-size:11px;padding:4px 8px;color:#e74c3c;" onclick="event.stopPropagation();_ivDeleteQuote('${q.id}')">삭제</button>` : ''}
         </div>
       </div>`;
