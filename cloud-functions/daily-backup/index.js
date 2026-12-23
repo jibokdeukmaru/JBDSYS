@@ -142,6 +142,8 @@ async function cleanupOldBackups(drive) {
   const files = await listFolder(drive);
   let deleted = 0;
   for (const f of files) {
+    // ★ (2026-12-23) 백업 파일만 정리한다 — 같은 곳에 있는 '메일 대용량첨부' 폴더(고객에게 보낸 90일 링크)까지 지우려던 문제
+    if (!/^지복득마루ERP_.*\.json(\.gz)?$/.test(String(f.name || '').normalize('NFC'))) continue;
     if (new Date(f.createdTime).getTime() < cutoff) {
       try {
         await drive.files.delete({ fileId: f.id, supportsAllDrives: true });
