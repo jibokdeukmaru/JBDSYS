@@ -15481,10 +15481,13 @@ let _hamburgerEditMode = false;
 
 // 권한 탭: 버튼이 존재하고 display가 ''(표시중)인 것만 포함
 // display:none이어도 권한 탭(approvalTab,smsTab)은 별도 처리
-const HAMBURGER_PERM_TABS = ['adminTab', 'approvalTab', 'smsTab', 'myInfoTab'];
+// ★ (2026-12-23) smsTab은 여기서 뺐다 — 개인이 메뉴 편집에서 끄면 버튼이 숨겨지는데, 그걸 '권한 없음'으로 보고
+//   편집 목록에서까지 사라져 다시 켤 수 없었다. 다른 메뉴처럼 꺼도 편집 목록에는 체크박스가 남는다(게스트는 예전대로).
+const HAMBURGER_PERM_TABS = ['adminTab', 'approvalTab', 'myInfoTab'];
 function _isHamburgerTabVisible(id) {
   const tabBtn = document.querySelector(`.tab-btn[data-tab="${id}"]`);
   if (!tabBtn) return false;
+  if (id === 'smsTab' && window._isGuest) return tabBtn.style.display !== 'none';
   if ((id === 'workHistoryTab' || id === 'libraryTab') && window._isGuest) return false; // 시공내역·자료실 = 직원 전용
   if (HAMBURGER_PERM_TABS.includes(id)) {
     // 권한 탭은 display가 none이 아닐 때만 표시
