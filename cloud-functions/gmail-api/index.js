@@ -871,18 +871,21 @@ async function resolveCallerEmail(params, req) {
   //   지정한 공용 메일함(예: office@)을 대신 연다. 지정은 관리자만 바꿀 수 있고(auth-api, 회사 도메인만),
   //   바꾼 뒤 최대 5분 안에 반영된다.
   let mailbox = '';
-  if (decoded.uid) {
+  // ★ (2026-12-23 보안) 토큰의 이메일만 믿지 않고 재직 중인 직원인지 매번 확인한다(5분 캐시) — 퇴사자·직원 아닌 계정 거부
+  if (!decoded.uid || !decoded.firebase || decoded.firebase.sign_in_provider !== 'custom') return { error: '직원 계정으로 로그인되어 있지 않습니다. 로그아웃 후 다시 로그인해 주세요.' };
+  {
     const u = _uidEmailCache.get(decoded.uid);
     if (u && u.until > Date.now()) { email = email || u.email; mailbox = u.mailbox; }
     else {
       try {
         const snap = await admin.firestore().collection('employees').doc(decoded.uid).get();
         const d = (snap.exists && snap.data()) || {};
+        if (!snap.exists || (d.leaveDate && String(d.leaveDate) <= new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10))) return { error: '재직 중인 직원 계정이 아닙니다.' };
         const empEmail = String(d.email || '').trim().toLowerCase();
         mailbox = String(d.mailbox || '').trim().toLowerCase();
         email = email || empEmail;
         _uidEmailCache.set(decoded.uid, { email: empEmail, mailbox, until: Date.now() + 5 * 60 * 1000 });
-      } catch (e) { /* 조회 실패 시 토큰 email만으로 진행(아래에서 없으면 거부) */ }
+      } catch (e) { return { error: '직원 정보를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.' }; }
     }
   }
   if (!email && !mailbox) return { error: '직원 계정으로 로그인되어 있지 않습니다. 로그아웃 후 다시 로그인해 주세요.' };

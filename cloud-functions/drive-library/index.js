@@ -34,7 +34,7 @@ async function isEmployee(req) {
     const snap = await admin.firestore().collection('employees').doc(String(decoded.uid)).get();
     if (!snap.exists) return false;
     const emp = snap.data() || {};
-    if (emp.leaveDate && String(emp.leaveDate) <= new Date().toISOString().slice(0, 10)) return false;
+    if (emp.leaveDate && String(emp.leaveDate) <= new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)) return false;
     if (_callerCache.size > 500) _callerCache.clear();
     _callerCache.set(idToken, Math.min(decoded.exp * 1000, Date.now() + 10 * 60 * 1000));
     return true;

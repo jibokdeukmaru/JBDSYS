@@ -37,7 +37,7 @@ async function getCaller(params, req) {
     const snap = await admin.firestore().collection('employees').doc(String(decoded.uid)).get();
     if (!snap.exists) return null; // 익명 로그인 등 직원이 아닌 토큰
     const emp = snap.data() || {};
-    if (emp.leaveDate && String(emp.leaveDate) <= new Date().toISOString().slice(0, 10)) return null; // 퇴사자
+    if (emp.leaveDate && String(emp.leaveDate) <= new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10)) return null; // 퇴사자
     return Object.assign({}, emp, { id: String(decoded.uid) });
   } catch (e) {
     return null;
@@ -188,6 +188,13 @@ async function getLeavesPublic() {
   return { status: 'ok', rows };
 }
 
+// ★ (2026-12-23) 변경 요청이 반려/철회되면 직접 고른 날짜(12/15, 12/29처럼 떨어진 날짜)도 요청 전으로 되돌린다.
+//   예전 기록엔 이 값이 없다 — 취소 요청은 날짜를 안 바꾸므로 그대로 두고, 변경 요청은 비워서 시작~종료일로 표시되게 한다.
+function prevDates(data, snapshot) {
+  if (Array.isArray(snapshot.selectedDates)) return snapshot.selectedDates;
+  return data.requestType === '취소' ? (data.selectedDates || []) : [];
+}
+
 async function approveLeave(p) {
   const rowIdx = String(p.rowIdx || '');
   const action = p.approveAction;
@@ -226,7 +233,7 @@ async function approveLeave(p) {
         days: snapshot.days || 0, leaveType: snapshot.leaveType || '연차',
         reason: snapshot.reason || '', status: snapshot.status || '확정',
         managerApproval: snapshot.managerApproval || '', headApproval: snapshot.headApproval || '',
-        requestType: '', prevSnapshot: null
+        requestType: '', prevSnapshot: null, selectedDates: prevDates(data, snapshot)
       });
       return { status: 'ok' };
     }
@@ -289,7 +296,7 @@ async function withdrawLeaveRequest(p) {
     days: snapshot.days || 0, leaveType: snapshot.leaveType || '연차',
     reason: snapshot.reason || '', status: snapshot.status || '확정',
     managerApproval: snapshot.managerApproval || '', headApproval: snapshot.headApproval || '',
-    requestType: '', prevSnapshot: null
+    requestType: '', prevSnapshot: null, selectedDates: prevDates(data, snapshot)
   });
   return { status: 'ok' };
 }
@@ -321,7 +328,8 @@ async function requestChangeLeave(p) {
     const snapshot = {
       status: curStatus, startDate: curStartDate, endDate: data.endDate || '',
       days: data.days, leaveType: data.leaveType, reason: data.reason,
-      managerApproval: data.managerApproval, headApproval: data.headApproval
+      managerApproval: data.managerApproval, headApproval: data.headApproval,
+      selectedDates: data.selectedDates || []
     };
     await ref.update({
       startDate: String(p.startDate || ''), endDate: String(p.endDate || ''),
@@ -354,7 +362,8 @@ async function requestCancelLeave(p) {
     const snapshot = {
       status: curStatus, startDate: curStartDate, endDate: data.endDate || '',
       days: data.days, leaveType: data.leaveType, reason: data.reason,
-      managerApproval: data.managerApproval, headApproval: data.headApproval
+      managerApproval: data.managerApproval, headApproval: data.headApproval,
+      selectedDates: data.selectedDates || []
     };
     await ref.update({
       reason: '[취소요청] ' + (data.reason || ''), status: '대기',

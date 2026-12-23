@@ -1,6 +1,6 @@
 // HTTP-triggered Cloud Function — 지복득마루ERP 전체 백업/복구.
 //
-// ① 백업 (Cloud Scheduler가 매일 20:00 KST에 GET ?_appKey=... 로 호출):
+// ① 백업 (Cloud Scheduler가 매일 20:00 KST에 X-Server-Key 헤더로 호출 — 2026-12-23부터 공개키 _appKey로는 안 열림):
 //    Firestore의 모든 최상위 컬렉션(직원정보·로그인 비밀번호 해시·연차/휴가·개인달력·쇼룸상담·
 //    재고현황·시공일정·예약 등 ERP가 쓰는 데이터 전부)을 하나도 빠짐없이 읽어서, 값의 형식(숫자/
 //    날짜/참거짓 등)까지 그대로 보존한 JSON을 gzip으로 압축해 구글드라이브 백업 폴더에
@@ -33,7 +33,7 @@ const { Timestamp, GeoPoint, DocumentReference } = admin.firestore;
 
 const SA_EMAIL = process.env.GMAIL_SA_EMAIL;
 const SA_KEY = (process.env.GMAIL_SA_KEY || '').replace(/\\n/g, '\n');
-const INTERNAL_KEY = process.env.INTERNAL_API_KEY;
+const SERVER_KEY = String(process.env.SERVER_API_KEY || '').trim(); // 웹페이지에 없는 서버 전용 키
 const RESTORE_KEY = String(process.env.RESTORE_KEY || '').trim();
 const DRIVE_FOLDER_ID = process.env.DRIVE_BACKUP_FOLDER_ID;
 const RETENTION_DAYS = parseInt(process.env.BACKUP_RETENTION_DAYS || '7', 10);
@@ -343,7 +343,7 @@ exports.dailyBackup = async (req, res) => {
   }
 
   // 일일 백업 (Cloud Scheduler)
-  if (params._appKey !== INTERNAL_KEY) {
+  if (!SERVER_KEY || !safeEqual(String((req.get && req.get('X-Server-Key')) || '').trim(), SERVER_KEY)) {
     return res.status(403).json({ status: 'error', message: '인증 실패' });
   }
   try {

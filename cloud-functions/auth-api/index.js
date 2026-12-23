@@ -25,6 +25,59 @@ const PW_SALT = 'jibokdeuk_salt_2024';
 function hashPassword(pw) {
   return crypto.createHash('sha256').update(pw + PW_SALT, 'utf8').digest('hex');
 }
+// ★ (2026-12-23 보안) 새 저장 방식 — 사람마다 다른 salt + scrypt. 예전 방식(위)으로 저장된 직원은
+//   다음 로그인에 성공하는 순간 자동으로 이 방식으로 바뀐다(직원이 할 일 없음).
+function makeHash(pw) {
+  const salt = crypto.randomBytes(16);
+  return 'scrypt$' + salt.toString('base64') + '$' + crypto.scryptSync(String(pw), salt, 32).toString('base64');
+}
+function checkHash(pw, stored) {
+  if (!stored) return false;
+  const m = /^scrypt\$([^$]+)\$([^$]+)$/.exec(String(stored));
+  const want = m ? Buffer.from(m[2], 'base64') : Buffer.from(String(stored), 'utf8');
+  const got = m ? crypto.scryptSync(String(pw), Buffer.from(m[1], 'base64'), 32) : Buffer.from(hashPassword(String(pw)), 'utf8');
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+
+function todayKst() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
+function isResigned(emp) { return !!(emp && emp.leaveDate && String(emp.leaveDate) <= todayKst()); }
+
+// ── 시도 횟수 제한 ── authAttempts/{해시} 문서에 횟수만 기록(규칙상 클라이언트 접근 불가).
+//   로그인은 "아이디 + 접속한 곳(IP)"별로 세므로, 외부인이 일부러 틀려도 사무실 직원은 잠기지 않는다.
+function clientIp(req) {
+  // Cloud Run은 실제 접속 IP를 맨 뒤에 붙인다(앞쪽 값은 보낸 사람이 꾸밀 수 있음)
+  const xs = String((req && req.headers && req.headers['x-forwarded-for']) || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return xs.length ? xs[xs.length - 1] : 'unknown';
+}
+function limitRef(kind, key) {
+  return db.collection('authAttempts').doc(kind + '_' + crypto.createHash('sha256').update(String(key)).digest('hex').slice(0, 32));
+}
+async function isLimited(ref, max, windowMs) {
+  const d = (await ref.get()).data();
+  return !!(d && Date.now() - (d.startMs || 0) < windowMs && (d.count || 0) >= max);
+}
+async function addAttempt(ref, windowMs) {
+  await db.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data();
+    const fresh = !d || Date.now() - (d.startMs || 0) >= windowMs;
+    tx.set(ref, { count: fresh ? 1 : (d.count || 0) + 1, startMs: fresh ? Date.now() : d.startMs });
+  });
+}
+const MIN = 60 * 1000;
+const TOO_MANY = { status: 'error', message: '시도 횟수를 넘었습니다. 15분 뒤에 다시 시도해 주세요.' };
+
+// 퇴사·권한 해제가 이미 로그인된 기기에도 적용되게 한다(재발급 차단, 최대 1시간 안에 풀림)
+async function syncAuthUser(id, { disabled, revoke }) {
+  try {
+    if (disabled !== undefined) await admin.auth().updateUser(id, { disabled });
+    if (revoke) await admin.auth().revokeRefreshTokens(id);
+    return true;
+  } catch (e) {
+    if (e && e.code === 'auth/user-not-found') return true; // 한 번도 로그인한 적 없는 직원
+    console.error('로그인 차단/해제 실패(' + id + '):', e.message);
+    return false;
+  }
+}
 
 // 문자발송 Cloud Function (reserve-script sendSmsViaErp와 동일 엔드포인트/파라미터)
 const SMS_CF_URL = 'https://sendsms-qk3y5nxsda-du.a.run.app';
@@ -43,7 +96,7 @@ async function getCaller(params, req) {
     const snap = await admin.firestore().collection('employees').doc(String(decoded.uid)).get();
     if (!snap.exists) return null; // 익명 로그인 등 직원이 아닌 토큰
     const emp = snap.data() || {};
-    if (emp.leaveDate && String(emp.leaveDate) <= new Date().toISOString().slice(0, 10)) return null; // 퇴사자
+    if (isResigned(emp)) return null; // 퇴사자
     return Object.assign({}, emp, { id: String(decoded.uid) });
   } catch (e) {
     return null;
@@ -63,27 +116,41 @@ function cleanMailbox(v) {
   return /^[a-z0-9._%+-]+@jibokdeukmaru\.com$/.test(s) ? s : '';
 }
 
-async function login(p) {
+async function login(p, ip) {
   const id = String(p.id || '').trim();
   const pw = String(p.pw || p.password || '');
   if (!id || !pw) return { status: 'error', message: '아이디/비밀번호를 입력해주세요.' };
 
-  let secretSnap, empSnap;
+  if (id.length > 100 || id.indexOf('/') !== -1 || pw.length > 200) return { status: 'error', message: '아이디 또는 비밀번호가 올바르지 않습니다.' };
+  const tries = limitRef('login', id + '|' + ip);
+  let secretSnap, empSnap, limited;
   try {
-    [secretSnap, empSnap] = await Promise.all([
+    [secretSnap, empSnap, limited] = await Promise.all([
       db.collection('authSecrets').doc(id).get(),
-      db.collection('employees').doc(id).get()
+      db.collection('employees').doc(id).get(),
+      isLimited(tries, 10, 15 * MIN)
     ]);
   } catch (e) {
     return { status: 'error', message: '인증 정보 조회 실패: ' + e.message };
   }
 
-  const storedHash = secretSnap.exists ? (secretSnap.data() || {}).pwHash : null;
-  if (!empSnap.exists || !storedHash || storedHash !== hashPassword(pw)) {
+  if (limited) return TOO_MANY;
+  const secret = secretSnap.exists ? (secretSnap.data() || {}) : {};
+  const okMain = empSnap.exists && checkHash(pw, secret.pwHash);
+  // 비밀번호 찾기로 받은 임시 비밀번호(24시간) — 이걸로 로그인하면 그때 정식 비밀번호가 된다
+  const okTemp = !okMain && empSnap.exists && (secret.tempUntilMs || 0) > Date.now() && checkHash(pw, secret.tempHash);
+  if (!okMain && !okTemp) {
+    await addAttempt(tries, 15 * MIN).catch((e) => console.error('시도 기록 실패:', e.message));
     return { status: 'error', message: '아이디 또는 비밀번호가 올바르지 않습니다.' };
   }
 
   const emp = empSnap.data() || {};
+  if (isResigned(emp)) return { status: 'error', message: '퇴사 처리된 계정입니다. 관리자에게 문의해 주세요.' };
+  if (okTemp || String(secret.pwHash).indexOf('scrypt$') !== 0) {
+    const del = admin.firestore.FieldValue.delete();
+    await db.collection('authSecrets').doc(id).set({ pwHash: makeHash(pw), tempHash: del, tempUntilMs: del }, { merge: true })
+      .catch((e) => { if (okTemp) throw e; console.error('비밀번호 저장방식 전환 실패:', e.message); });
+  }
   const user = {
     id, name: emp.name, dept: emp.dept, title: emp.title,
     joinDate: emp.joinDate, leaveDate: emp.leaveDate, annualLeave: emp.annualLeave,
@@ -93,6 +160,7 @@ async function login(p) {
     homeTab: emp.homeTab, team: emp.team,
     stockBetaEditor: !!emp.stockBetaEditor, compatEditor: !!emp.compatEditor, scheduleEditor: !!emp.scheduleEditor,
     leaveManagerEditor: !!emp.leaveManagerEditor, mailbox: emp.mailbox || '',
+    mustChangePw: pw === '0000', // 초기 비밀번호면 화면에서 변경을 요구
   };
 
   const claims = { role: user.role || null, email: user.email || null };
@@ -126,7 +194,7 @@ async function addEmployee(p) {
     stockBetaEditor: false, compatEditor: false, scheduleEditor: false, leaveManagerEditor: false,
     quoteVaultAccess: false, quoteVaultViewAll: false, empStatus: ''
   };
-  const hash = hashPassword('0000');
+  const hash = makeHash('0000');
   await Promise.all([
     ref.set(emp),
     db.collection('authSecrets').doc(id).set({ pwHash: hash })
@@ -182,6 +250,9 @@ async function updateEmployee(p) {
   if (p.allowedTabs !== undefined && p.allowedTabs !== null) upd.allowedTabs = p.allowedTabs;
   if (p.role !== undefined && p.role !== null) upd.role = p.role;
   if (Object.keys(upd).length) await ref.update(upd);
+  // 관리자 권한을 빼면 이미 로그인된 기기의 관리자 권한도 풀리도록 다시 로그인하게 한다
+  const before = snap.data() || {};
+  if (upd.role !== undefined && before.role === 'admin' && upd.role !== 'admin') await syncAuthUser(id, { revoke: true });
   return { status: 'ok', firestoreSynced: true };
 }
 
@@ -194,6 +265,10 @@ async function updateEmployeeLeave(p) {
   if (!snap.exists) return { status: 'error', message: '직원을 찾을 수 없습니다.' };
   const leaveDate = p.leaveDate || '';
   await ref.update({ leaveDate, empStatus: leaveDate ? 'resigned' : '' });
+  // 퇴사일이 지났으면 이미 로그인된 기기까지 막고, 퇴사 취소면 다시 연다(미래 날짜는 renew-watches가 매일 확인해 처리)
+  const gone = isResigned({ leaveDate });
+  const done = await syncAuthUser(id, { disabled: gone, revoke: gone });
+  if (!done) return { status: 'error', message: '퇴사일은 저장됐지만 로그인 차단에 실패했습니다. 다시 한 번 눌러 주세요.' };
   return { status: 'ok' };
 }
 
@@ -212,12 +287,18 @@ async function saveMyHomeTab(p) {
 async function changePassword(p) {
   const id = String(p.id || '').trim();
   if (!id) return { status: 'error', message: '아이디가 없습니다.' };
-  const currentHash = hashPassword(p.currentPassword || '');
-  const newHash = hashPassword(p.newPassword || '');
+  const newPw = String(p.newPassword || '');
+  if (newPw.length < 6 || newPw.length > 200 || /^(.)\1+$/.test(newPw)) return { status: 'error', message: '새 비밀번호는 6자 이상으로, 같은 글자만 반복하지 않게 정해 주세요.' };
+  const tries = limitRef('change', id);
+  if (await isLimited(tries, 10, 15 * MIN)) return TOO_MANY;
   const secretSnap = await db.collection('authSecrets').doc(id).get();
   const stored = secretSnap.exists ? (secretSnap.data() || {}).pwHash : null;
-  if (!stored || stored !== currentHash) return { status: 'error', message: '현재 비밀번호가 올바르지 않습니다.' };
-  await db.collection('authSecrets').doc(id).set({ pwHash: newHash }, { merge: true });
+  if (!checkHash(String(p.currentPassword || ''), stored)) {
+    await addAttempt(tries, 15 * MIN);
+    return { status: 'error', message: '현재 비밀번호가 올바르지 않습니다.' };
+  }
+  const del = admin.firestore.FieldValue.delete();
+  await db.collection('authSecrets').doc(id).set({ pwHash: makeHash(newPw), tempHash: del, tempUntilMs: del }, { merge: true });
   return { status: 'ok' };
 }
 
@@ -227,56 +308,66 @@ async function resetPassword(p) {
   if (!id) return { status: 'error', message: '아이디가 없습니다.' };
   const empSnap = await db.collection('employees').doc(id).get();
   if (!empSnap.exists) return { status: 'error', message: '직원을 찾을 수 없습니다.' };
-  const hash = hashPassword('0000');
-  await db.collection('authSecrets').doc(id).set({ pwHash: hash }, { merge: true });
+  const del = admin.firestore.FieldValue.delete();
+  await db.collection('authSecrets').doc(id).set({ pwHash: makeHash('0000'), tempHash: del, tempUntilMs: del }, { merge: true });
   return { status: 'ok' };
 }
 
 // ── 로그인 화면 "아이디 찾기" — 이름+연락처로 아이디 조회 (인증 없이도 호출 가능) ──
-async function findIdByNamePhone(p) {
+async function findIdByNamePhone(p, ip) {
   const name = String(p.name || '').trim();
   const phone = String(p.phone || '').replace(/[^0-9]/g, '');
   if (!name || !phone) return { status: 'error', message: '이름과 연락처를 입력해주세요.' };
+  const tries = limitRef('find', ip);
+  if (await isLimited(tries, 10, 15 * MIN)) return TOO_MANY;
   const snap = await db.collection('employees').where('name', '==', name).get();
   for (const doc of snap.docs) {
     const d = doc.data() || {};
     if (String(d.phone || '').replace(/[^0-9]/g, '') === phone) {
+      if (isResigned(d)) continue;
       return { status: 'ok', id: d.id || doc.id };
     }
   }
+  await addAttempt(tries, 15 * MIN);
   return { status: 'error', message: '일치하는 정보를 찾을 수 없습니다.' };
 }
 
 // ── 로그인 화면 "비밀번호 찾기" — 아이디+연락처 일치 확인 후 임시 비밀번호 8자리 발급 + SMS 발송 ──
-async function resetPasswordBySms(p) {
+async function resetPasswordBySms(p, ip) {
   const id = String(p.id || '').trim();
   const phone = String(p.phone || '').replace(/[^0-9]/g, '');
-  if (!id || !phone) return { status: 'error', message: '아이디와 연락처를 입력해주세요.' };
+  if (!id || !phone || id.length > 100 || id.indexOf('/') !== -1) return { status: 'error', message: '아이디와 연락처를 입력해주세요.' };
+  const tries = limitRef('reset', ip), sent = limitRef('resetsms', id);
+  if (await isLimited(tries, 10, 15 * MIN)) return TOO_MANY;
   const snap = await db.collection('employees').doc(id).get();
-  if (!snap.exists) return { status: 'error', message: '일치하는 정보를 찾을 수 없습니다.' };
-  const emp = snap.data() || {};
-  if (String(emp.phone || '').replace(/[^0-9]/g, '') !== phone) {
+  const emp = snap.exists ? (snap.data() || {}) : null;
+  if (!emp || isResigned(emp) || String(emp.phone || '').replace(/[^0-9]/g, '') !== phone) {
+    await addAttempt(tries, 15 * MIN);
     return { status: 'error', message: '일치하는 정보를 찾을 수 없습니다.' };
   }
 
-  const newPw = String(Math.floor(10000000 + Math.random() * 90000000)); // 8자리 숫자
-  const newHash = hashPassword(newPw);
-  await db.collection('authSecrets').doc(id).set({ pwHash: newHash }, { merge: true });
+  // 같은 직원에게 하루 3번까지만 — 남의 번호로 문자를 계속 보내는 장난 방지
+  if (await isLimited(sent, 3, 24 * 60 * MIN)) return { status: 'error', message: '임시 비밀번호는 하루 3번까지 받을 수 있습니다. 관리자에게 초기화를 요청해 주세요.' };
+  await addAttempt(sent, 24 * 60 * MIN);
+
+  // ★ 기존 비밀번호는 그대로 두고 임시 비밀번호를 따로 저장한다(24시간). 다른 사람이 찾기를 눌러도 본인 로그인은 막히지 않는다.
+  const newPw = String(crypto.randomInt(10000000, 100000000)); // 8자리 숫자
+  await db.collection('authSecrets').doc(id).set({ tempHash: makeHash(newPw), tempUntilMs: Date.now() + 24 * 60 * MIN }, { merge: true });
 
   try {
     const smsRes = await fetch(SMS_CF_URL + '?' + new URLSearchParams({
       receiver: emp.phone,
-      msg: `[지복득마루] 임시 비밀번호는 ${newPw} 입니다. 로그인 후 비밀번호를 변경해주세요.`,
+      msg: `[지복득마루] 임시 비밀번호는 ${newPw} 입니다(24시간). 로그인 후 비밀번호를 변경해주세요.`,
       // ★ (2026-09-30) 문자 서버는 이제 서버 전용 키(SERVER_API_KEY)로 호출해야 한다 — 예전 공유키는 전환 후 차단됨
       _serverKey: process.env.SERVER_API_KEY || '',
       _appKey: process.env.INTERNAL_API_KEY || ''
     }));
     const smsData = await smsRes.json();
     if (smsData.status !== 'ok') {
-      return { status: 'error', message: '비밀번호는 변경됐지만 문자 발송에 실패했습니다: ' + (smsData.message || '') };
+      return { status: 'error', message: '임시 비밀번호 문자 발송에 실패했습니다(기존 비밀번호는 그대로입니다): ' + (smsData.message || '') };
     }
   } catch (e) {
-    return { status: 'error', message: '비밀번호는 변경됐지만 문자 발송에 실패했습니다: ' + e.message };
+    return { status: 'error', message: '임시 비밀번호 문자 발송에 실패했습니다(기존 비밀번호는 그대로입니다): ' + e.message };
   }
   return { status: 'ok' };
 }
@@ -332,7 +423,7 @@ exports.authApi = async (req, res) => {
   try {
     let result;
     switch (action) {
-      case 'login': result = await login(params); break;
+      case 'login': result = await login(params, clientIp(req)); break;
       case 'addEmployee': result = await addEmployee(params); break;
       case 'updateEmployeeInfo': result = await updateEmployeeInfo(params); break;
       case 'updateEmployee': result = await updateEmployee(params); break;
@@ -340,8 +431,8 @@ exports.authApi = async (req, res) => {
       case 'saveMyHomeTab': result = await saveMyHomeTab(params); break;
       case 'changePassword': result = await changePassword(params); break;
       case 'resetPassword': result = await resetPassword(params); break;
-      case 'findIdByNamePhone': result = await findIdByNamePhone(params); break;
-      case 'resetPasswordBySms': result = await resetPasswordBySms(params); break;
+      case 'findIdByNamePhone': result = await findIdByNamePhone(params, clientIp(req)); break;
+      case 'resetPasswordBySms': result = await resetPasswordBySms(params, clientIp(req)); break;
       default: result = { status: 'error', message: '알 수 없는 action: ' + action };
     }
     res.json(result);

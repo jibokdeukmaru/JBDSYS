@@ -33,6 +33,29 @@ service cloud.firestore {
       return isEmployee() && request.auth.token.role == 'admin';
     }
 
+    // ── 편집 권한 (2026-12-23) ── 직원정보의 체크박스(시공일정/재고현황/호환여부 편집)를 서버에서도 확인한다.
+    //   예전엔 화면에서만 막아서, 개발자 도구를 쓰면 권한 없는 직원도 고칠 수 있었다. "쓰기"에만 쓰므로 조회 횟수는 거의 안 는다.
+    function empFlag(name) {
+      return get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.get(name, false) in [true, 'true', 'TRUE'];
+    }
+    function canEditSchedule() { return isEmployee() && (isAdmin() || empFlag('scheduleEditor')); }
+    function canEditStock()    { return isEmployee() && (isAdmin() || empFlag('stockBetaEditor')); }
+    function canEditCompat()   { return isEmployee() && (isAdmin() || empFlag('compatEditor')); }
+
+    // ── 예약 접수 내용 검사 (2026-12-23) ── 비로그인 방문자가 만드는 유일한 문서라 형식을 확인한다.
+    //   문서 이름과 접수번호가 다르면 자동확정이 같은 예약을 5분마다 반복 처리하므로 반드시 같아야 한다.
+    function shortText(d, k, n) { return !(k in d) || d[k] == null || (d[k] is string && d[k].size() <= n) || d[k] is number; }
+    function validReservation(id) {
+      let d = request.resource.data;
+      return id.matches('^[A-Za-z0-9_-]{1,60}$') && d.receiptNo == id && d.get('status', '대기') == '대기'
+        && d.keys().size() <= 40
+        && d.name is string && d.name.size() <= 60 && d.phone is string && d.phone.size() <= 30
+        && d.date is string && d.date.size() <= 20 && d.time is string && d.time.size() <= 30
+        && shortText(d, 'company', 200) && shortText(d, 'address', 500) && shortText(d, 'memo', 5000)
+        && shortText(d, 'visitorType', 100) && shortText(d, 'visitCount', 100) && shortText(d, 'revisit', 100)
+        && shortText(d, 'size', 200) && shortText(d, 'workDate', 200) && shortText(d, 'workPeriod', 200);
+    }
+
     // ── 영업 견적서 저장소(비밀공간) 접근권한 ──
     // 커스텀 토큰 클레임이 아니라 employees 문서를 매번 get()으로 직접 확인한다 — 클레임에
     // 박아두면 8시간 캐시된 로그인 세션 동안 관리자가 권한을 바꿔도 반영이 안 되는 문제가
@@ -95,7 +118,7 @@ service cloud.firestore {
     match /reservations/{id} {
       // ★ (2026-11-26) 공개예약페이지가 더 이상 접수건수를 세지 않으므로(예약시트가 준 접수번호 사용)
       //   익명은 "새로 만들기"만 가능 — 다른 고객 예약(이름·연락처·주소) 읽기는 직원 전용.
-      allow create: if request.auth != null;
+      allow create: if isEmployee() || (request.auth != null && validReservation(id));
       allow read, update, delete: if isEmployee();
     }
     match /consults/{id} {
@@ -106,19 +129,20 @@ service cloud.firestore {
     }
 
     // ── 시공일정/재고현황(베타) — 직원 전용 ──
-    match /constructionSchedule/{id} { allow read, write: if isEmployee(); }
+    match /constructionSchedule/{id} { allow read: if isEmployee(); allow write: if canEditSchedule(); }
     // 시공내역(2026-11-28): 직원 읽기 / arc_*(시공일정 자동보관)는 직원 쓰기 / legacy_*(엑셀 옛 내역)는 관리자만 쓰기
     match /constructionHistory/{id} {
       allow read: if isEmployee();
       allow write: if isAdmin() || (isEmployee() && id.matches('^arc_[0-9]{4}-[0-9]{2}$'));
     }
-    match /constructionForecast/{id} { allow read, write: if isEmployee(); }
-    match /scheduleDayNotes/{id}     { allow read, write: if isEmployee(); }
-    match /scheduleEditHistory/{id}  { allow read, write: if isEmployee(); }
-    match /stockBetaMeta/{id}        { allow read, write: if isEmployee(); }
-    match /stockBetaLots/{id}        { allow read, write: if isEmployee(); }
-    match /stockBetaHistory/{id}     { allow read, write: if isEmployee(); }
-    match /stockExtraLots/{id}       { allow read, write: if isEmployee(); }
+    match /constructionForecast/{id} { allow read: if isEmployee(); allow write: if canEditSchedule(); }
+    match /scheduleDayNotes/{id} { allow read: if isEmployee(); allow write: if canEditSchedule(); }
+    // 수정기록: 편집 권한자가 추가만, 고치기·지우기는 관리자만
+    match /scheduleEditHistory/{id} { allow read: if isEmployee(); allow create: if canEditSchedule(); allow update, delete: if isAdmin(); }
+    match /stockBetaMeta/{id} { allow read: if isEmployee(); allow write: if canEditStock() || (id in ['compatNotes', 'lastUpdated'] && canEditCompat()); }
+    match /stockBetaLots/{id} { allow read: if isEmployee(); allow write: if canEditStock(); }
+    match /stockBetaHistory/{id} { allow read: if isEmployee(); allow create: if canEditStock() || canEditCompat(); allow update, delete: if isAdmin(); }
+    match /stockExtraLots/{id} { allow read: if isEmployee(); allow write: if canEditStock(); }
 
     // ── 명함스캐닝/연락처 — 직원 전용 ──
     match /contacts/{id} { allow read, write: if isEmployee(); }
