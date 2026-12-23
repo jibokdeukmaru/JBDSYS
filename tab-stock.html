@@ -1,0 +1,3251 @@
+<title>재고관리 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --brand:#A2693E; --brand-dark:#8A5730;
+    --cream:#F7F1E7; --cream-2:#F1EADF;
+    --border:#E5D9C6; --border-2:#D8C7AE;
+    --surface-tint:#FAF8F4; --card-bg:#FFFDFA; --page-bg:#F4EEE3;
+    --text-primary:#2B2521; --text-secondary:#8A7A68; --text-muted:#B3A794;
+    --success:#1A7A45; --success-bg:#E4F3EA;
+    --danger:#C0392B; --danger-bg:#FBEAE8;
+    --warning:#B9720E; --warning-bg:#FBF0DD;
+    --editable-bg:#FFFBE0; --editable-bg-hover:#FFF3B8;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:'Pretendard','Noto Sans KR',sans-serif;
+    background:var(--page-bg); color:var(--text-primary);
+    -webkit-font-smoothing:antialiased;
+  }
+  /* PC 화면 꽉 채워서 사용 — 모바일에서도 이 컴포넌트만은 항상 PC 레이아웃을 유지하고
+     좁으면 좌우 스크롤로 보게 한다(뷰포트 메타태그가 아니라 이 CSS 자체로 고정되므로
+     나중에 반응형 ERP 안에 탭으로 들어가도 이 탭 내용만은 그대로 유지됨). */
+  .app{width:100%;padding:28px 32px 60px;min-width:1300px;transform-origin:0 0;}
+
+  .topbar{margin-bottom:18px;display:flex;align-items:flex-start;gap:16px;}
+  /* 제목↔박스 간격(topbar-center의 grow 4, 좌우로 나뉘어 2씩) : 박스↔화면끝 여백(spacer의 grow 1)
+     비율이 2:1이 되도록 — 박스가 화면 맨 끝(0)이 아니라 제목 쪽으로 당겨진 지점(2/3 지점)에서
+     시작하게 하기 위함. */
+  .topbar-outer-spacer{flex:1 1 0;}
+  .topbar-center{display:flex;align-items:baseline;gap:12px;flex:4 1 0;justify-content:center;}
+  /* 화면에서도 항상 보이는 입고현황 박스 — 인쇄용(.print-incoming-table 등)과 같은 스타일 재사용 */
+  .topbar-incoming-box{flex:0 0 200px;min-width:0;padding-top:4px;}
+  .topbar-incoming-box.right{display:flex;justify-content:flex-end;}
+  .topbar h1{font-size:20px;font-weight:800;margin:0;letter-spacing:-.01em;}
+  .last-saved{font-size:12px;color:var(--text-muted);white-space:nowrap;}
+
+  .view-tabs{display:flex;gap:4px;background:var(--cream);border-radius:999px;padding:4px;width:fit-content;}
+  .view-tab{border:none;background:transparent;padding:8px 18px;border-radius:999px;font-size:13px;font-weight:700;color:var(--text-secondary);cursor:pointer;transition:background .15s,color .15s;}
+  .view-tab.active{background:var(--brand);color:#fff;}
+
+  .toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
+  .toolbar-right{display:flex;align-items:center;gap:10px;flex-shrink:0;}
+  /* 스크롤을 많이 내려서 원래 자리가 화면 밖으로 나가면 JS가 이 클래스를 붙여서 화면에
+     진짜로 고정시킨다(sticky는 툴바 자체가 짧아서 같이 스크롤아웃돼버려 효과가 없었다). */
+  .toolbar-right.stuck{position:fixed;top:14px;right:32px;z-index:700;background:var(--card-bg);padding:8px 14px;border-radius:12px;box-shadow:0 3px 16px rgba(0,0,0,0.2);border:1px solid var(--border-2);}
+  .search{flex:1;min-width:180px;max-width:320px;position:relative;}
+  .search input{width:100%;height:38px;border:1px solid var(--border);border-radius:10px;background:var(--card-bg);padding:0 14px;font-size:13px;font-family:inherit;color:var(--text-primary);}
+  .search input::placeholder{color:var(--text-muted);}
+
+  /* 입력자 화면: 실제 사용 중인 "바람자재" 엑셀 구조를 그대로 반영 —
+     품번(수종)을 세로 병합, 차수와 입고일자를 한 셀에 2줄로, 규격과 헤베수 상수도
+     2줄로, 그 다음 예약현황 → 반영BOX/반영평 순으로 이어지는 조밀한 그리드. */
+  .stock-table-wrap{background:var(--card-bg);border:1px solid var(--border-2);border-radius:8px;overflow:hidden;}
+  /* 표 부분만 따로 스크롤/확대축소되는 영역 — 배너·탭은 고정, 표만 손가락 핀치로 커지고 작아짐 */
+  .stock-table-scroll{overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;}
+  .stock-table-scroll .stock-table{transform-origin:0 0;}
+  .table-banner{background:var(--card-bg);padding:10px 14px;font-size:15px;font-weight:800;border-bottom:2px solid var(--border-2);display:flex;align-items:center;gap:8px;}
+  .table-banner select{height:32px;border:1px solid var(--border);border-radius:8px;background:var(--surface-tint);padding:0 10px;font-size:13px;font-weight:700;font-family:inherit;color:var(--text-primary);max-width:320px;}
+  .mode-tabs-center{display:flex;justify-content:center;margin-bottom:14px;}
+  .shortage-banner{background:var(--danger-bg);border:1px solid var(--danger);color:var(--danger);border-radius:10px;padding:10px 14px;font-size:12.5px;font-weight:700;margin-bottom:12px;line-height:1.6;}
+  table.stock-table{width:100%;border-collapse:collapse;font-size:12px;min-width:1180px;table-layout:fixed;}
+  /* colgroup으로 폭을 고정했으니(예약/출고현황 칸을 크게, 나머지는 좁게) 좁은 칸의 글자는
+     줄바꿈 없이 넘치면 안 보이던 문제 대신 자연스럽게 줄바꿈되게 한다. */
+  table.stock-table td, table.stock-table th{white-space:normal;overflow-wrap:break-word;word-break:break-word;}
+  table.stock-table .resv-cell, table.stock-table th.grp{white-space:normal;}
+  /* 차수가 "4+5+8+9+10+11+12"처럼 길어지면 강제로 2줄 정도로 접어 보이게 — 칸 폭이
+     좁아졌으니 자연 줄바꿈만으로도 대부분 해결되지만, 굳이 끊기 애매한 지점에서
+     끊기지 않도록 + 기호 뒤에서 줄바꿈 우선순위를 준다. */
+  .stack-cell .stack-top{word-break:break-word;}
+  .stock-table th{background:var(--cream-2);color:var(--text-secondary);font-size:10.5px;font-weight:800;text-align:center;padding:7px 8px;border:1px solid var(--border);white-space:nowrap;}
+  .stock-table th.grp{background:var(--cream);}
+  .stock-table th.num,.stock-table td.num{text-align:right;}
+  .stock-table td{padding:5px 8px;border:1px solid var(--border);vertical-align:middle;font-variant-numeric:tabular-nums;}
+  tr.prod-first td{border-top:2px solid var(--border-2);}
+  /* 호환 차수는 반드시 합산 — 개별 차수는 참고용으로 아래에 표시 */
+  tr.sub-lot td{color:var(--text-secondary);font-weight:400;}
+  tr.sub-lot .stack-top{font-weight:600;}
+  .prod-cell{font-weight:800;vertical-align:middle;background:var(--surface-tint);font-variant-numeric:normal;text-align:center;position:relative;word-break:break-word;overflow-wrap:break-word;}
+  .compat-cell{vertical-align:middle;text-align:center;white-space:pre-line;word-break:break-word;overflow-wrap:break-word;font-size:11.5px;cursor:pointer;padding:6px 4px;}
+  /* 엔터로 나눈 줄은 그대로 두고 글씨 크기를 줄여 칸에 맞춘다(fitCompatCells) — 그래도 넘치는 긴 줄만 단어 단위로 줄바꿈 */
+  table.stock-table td.compat-cell .compat-text{word-break:keep-all;overflow-wrap:anywhere;}
+  .compat-cell:hover{background:var(--cream);}
+  .compat-cell-empty{color:var(--text-muted);}
+  .prod-cell .code{display:block;font-size:10px;font-weight:700;color:var(--text-muted);margin-top:2px;}
+  .prod-actions{display:flex;flex-direction:column;gap:4px;margin-top:6px;}
+  .prod-action-btn{min-height:0;height:22px;width:100%;padding:0 4px;font-size:10px;font-weight:700;border-radius:5px;background:var(--surface-tint);color:var(--text-secondary);border:1px solid var(--border);box-shadow:none;}
+  .prod-action-btn:hover{background:var(--cream);color:var(--brand);border-color:var(--brand);}
+  .stack-cell{line-height:1.3;position:relative;}
+  .stack-top{font-weight:700;}
+  .spec-cell{font-size:0.68em;}
+  .stack-sub{display:block;font-size:10px;color:var(--text-muted);font-variant-numeric:tabular-nums;}
+  .compat-tag{display:inline-block;font-size:9px;font-weight:800;color:var(--brand);background:var(--cream-2);border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:1px;}
+  .lot-check{margin-right:5px;vertical-align:-2px;accent-color:var(--brand);cursor:pointer;}
+  /* 행마다 작은 아이콘형 버튼(삭제 ✕, 분리 등) — 본문 버튼과 다르게 아주 작고 조용하게 */
+  .icon-btn{min-height:0;width:18px;height:18px;padding:0;border-radius:50%;background:var(--surface-tint);color:var(--text-muted);border:1px solid var(--border);font-size:11px;line-height:1;box-shadow:none;flex-shrink:0;}
+  .lot-del-btn{margin-left:4px;vertical-align:1px;}
+  .stock-table-wrap.editing .lot-del-btn.edit-only{display:inline-flex;align-items:center;justify-content:center;}
+  /* 편집모드일 때만 보이는 요소들 — 평소엔 완전히 숨김 */
+  .edit-only{display:none;}
+  .stock-table-wrap.editing .edit-only{display:inline-block;}
+  .stock-table-wrap.editing .prod-actions.edit-only{display:flex;}
+  .icon-btn:hover{background:var(--danger-bg);color:var(--danger);border-color:var(--danger);}
+  /* 반영후(차감후) 칸 — 항상 왼쪽(현재고)과 같이 보임, 계산값이라 편집 불가 */
+  .final-cell{background:var(--surface-tint);font-weight:700;}
+  .final-cell.neg{color:var(--danger);}
+  .mode-caption{display:block;font-size:9px;font-weight:400;color:var(--text-muted);}
+  /* 가운데 칸은 모드에 따라 완전히 다른 내용 — 실시간재고=출고현황(이미 나간 것, 확정),
+     예약재고=예약현황(앞으로 나갈 것, 미확정). 같은 칸 안에 둘 다 넣어두고 모드에 안 맞는
+     쪽만 숨긴다. */
+  .stock-table-wrap.mode-realtime .only-resv{display:none;}
+  .stock-table-wrap.mode-resv .only-ship{display:none;}
+  .resv-slot.ship{border-color:var(--success);background:var(--success-bg);}
+  .resv-slot.ship .box{color:var(--success);}
+  /* 예약현황: 일정순으로 나란히 배치하되, 칸 폭(table-layout:fixed로 고정됨)을 넘기면
+     자동으로 다음 줄로 줄바꿈된다 — 개수(10개) 기준 grid는 카드 10개의 실제 너비 합이
+     칸 폭보다 넓을 때 줄바꿈이 안 되고 그대로 오른쪽 칸(데이터)을 침범하는 문제가 있었다.
+     업체명은 절대 안 잘리게(각 카드는 내용만큼 너비를 그대로 쓰고, flex-wrap만 줄을 바꿔줌). */
+  .resv-cell{padding:4px 6px;}
+  .resv-slots{display:flex;flex-wrap:wrap;gap:4px;min-width:0;}
+  /* ★ 좌우 여백을 평소엔 대칭(5px)으로 두고, 삭제(×)/드래그 손잡이 버튼은 편집모드에서만
+     보이므로 그때만 해당 방향 여백을 늘린다 — 예전엔 오른쪽만 항상 16px 고정이라
+     편집모드가 아닐 때도 버튼 없는 빈 공간만 차지해서 카드가 불필요하게 넓어 보였다. */
+  .resv-slot{border:1px solid var(--border-2);border-radius:5px;padding:3px 5px;text-align:center;background:var(--surface-tint);line-height:1.35;position:relative;}
+  .resv-slot.danger{border-color:var(--danger);background:var(--danger-bg);}
+  .resv-slot .co{display:block;font-size:9.5px;font-weight:800;white-space:nowrap;color:var(--text-primary);}
+  /* 박스/일정을 한 줄에 같이 — 업체명만 첫 줄, 나머지는 둘째 줄 */
+  .resv-slot .box{display:inline;font-size:12px;font-weight:800;color:var(--warning);font-variant-numeric:tabular-nums;}
+  .resv-slot.danger .box{color:var(--danger);}
+  .resv-slot .dt{display:inline;font-size:10.5px;color:var(--text-secondary);font-variant-numeric:tabular-nums;}
+  .resv-slot .box-dt-sep{display:inline;font-size:9px;color:var(--text-secondary);margin:0 2px;}
+  /* 반품 표기 — 초록색 출고 BOX 숫자 바로 옆에 빨간색으로 "(-5)"처럼 붙는다 */
+  .resv-slot .ret{display:inline;font-size:11px;font-weight:800;color:var(--danger);font-variant-numeric:tabular-nums;margin-left:1px;}
+  .resv-empty{color:var(--text-muted);font-size:11px;}
+  .slot-del{position:absolute;top:1px;right:1px;width:14px;height:14px;border-radius:50%;background:transparent;color:var(--text-muted);border:none;font-size:10px;line-height:1;padding:0;min-height:0;box-shadow:none;}
+  .slot-del:hover{background:var(--danger);color:#fff;}
+  /* 예약 카드를 드래그해서 다른 차수로 옮기는 손잡이 — 편집모드에서만 보임 */
+  .slot-drag{position:absolute;top:1px;left:1px;width:14px;height:14px;text-align:center;font-size:10px;line-height:14px;color:var(--text-muted);cursor:grab;touch-action:none;}
+  /* 출고 카드 전용 반품 등록 버튼 — 예약 카드의 드래그 손잡이와 같은 자리(좌상단)를 쓴다 */
+  .slot-return{position:absolute;top:1px;left:1px;width:14px;height:14px;border-radius:50%;background:transparent;color:var(--text-muted);border:none;font-size:9px;line-height:14px;padding:0;min-height:0;box-shadow:none;}
+  .slot-return:hover{background:var(--warning);color:#fff;}
+  .stock-table-wrap.editing .resv-slot{padding-left:16px;padding-right:16px;}
+  .resv-slot.dragging-source{opacity:0.35;}
+  /* 예약 일정이 오늘보다 지난 경우 카드 모서리에 노란 느낌표 배지 — 카드 안쪽 패딩을
+     안 건드리도록 카드 밖으로 살짝 걸치게 둔다. */
+  .slot-overdue{position:absolute;top:-6px;left:-6px;width:14px;height:14px;border-radius:50%;background:#f5a623;color:#fff;font-size:10px;font-weight:800;line-height:14px;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3);z-index:2;}
+  .only-resv.resv-drop-target{outline:2px dashed var(--brand);outline-offset:-2px;background:var(--cream);}
+  .resv-drag-ghost{box-shadow:0 4px 14px rgba(0,0,0,0.28);}
+  .resv-drag-ghost .slot-del,.resv-drag-ghost .slot-drag{display:none;}
+  /* 품번/차수 행 드래그 손잡이 — 편집모드에서만 보임 */
+  .row-drag{cursor:grab;touch-action:none;color:var(--text-muted);font-size:12px;margin-right:4px;vertical-align:1px;}
+  .row-drag:active{cursor:grabbing;}
+  tr.row-dragging-source{opacity:0.4;}
+  tr.row-drop-target td{box-shadow:inset 0 2px 0 var(--brand);}
+  tr.row-drop-target-after td{box-shadow:inset 0 -2px 0 var(--brand);}
+  /* 입고현황 모달의 행 드래그 손잡이 — 품번/차수 드래그 순서변경과 같은 방식 */
+  .inc-drag{cursor:grab;touch-action:none;color:var(--text-muted);font-size:12px;flex-shrink:0;}
+  .inc-drag:active{cursor:grabbing;}
+  .incoming-row.inc-dragging-source{opacity:0.4;}
+  .incoming-row.inc-drop-target{box-shadow:inset 0 2px 0 var(--brand);}
+  .incoming-row.inc-drop-target-after{box-shadow:inset 0 -2px 0 var(--brand);}
+  /* 예약/출고 둘 다 별도 버튼 없이 그 칸의 +로 바로 등록 */
+  .resv-add{border:1px dashed var(--border-2);border-radius:5px;background:transparent;color:var(--text-muted);font-size:14px;font-weight:800;min-height:0;height:auto;padding:3px 5px;box-shadow:none;}
+  .resv-add:hover{background:var(--cream);color:var(--brand);border-color:var(--brand);}
+  .badge-inline{font-size:10px;font-weight:700;padding:1px 7px;border-radius:999px;white-space:nowrap;}
+  .badge-inline.danger{color:var(--danger);background:var(--danger-bg);}
+  .row-btn{min-height:0;height:22px;padding:0 7px;font-size:10.5px;border-radius:6px;margin:1px 2px;}
+  .row-btn.ghost{background:var(--card-bg);color:var(--text-secondary);border-color:var(--border);}
+  .row-btn.ghost:hover{background:var(--cream);}
+  .sheet-tabs{display:flex;gap:2px;padding:8px 10px 0;border-bottom:1px solid var(--border-2);overflow-x:auto;}
+  .sheet-tab{flex-shrink:0;padding:6px 14px;font-size:11.5px;font-weight:700;color:var(--text-secondary);background:var(--surface-tint);border:1px solid var(--border);border-bottom:none;border-radius:6px 6px 0 0;cursor:grab;user-select:none;}
+  .sheet-tab.active{background:var(--card-bg);color:var(--brand);border-color:var(--border-2);}
+  .sheet-tab.dragging{opacity:.4;}
+  .sheet-tab.drag-over-left{border-left:2px solid var(--brand);}
+  .sheet-tab.drag-over-right{border-right:2px solid var(--brand);}
+  .sheet-tab-del{margin-left:6px;width:14px;height:14px;border-radius:50%;background:transparent;color:var(--text-muted);border:none;font-size:10px;line-height:1;padding:0;min-height:0;box-shadow:none;vertical-align:1px;}
+  .sheet-tab-del:hover{background:var(--danger);color:#fff;}
+  .sheet-tab-edit{margin-left:4px;width:14px;height:14px;border-radius:50%;background:transparent;color:var(--text-muted);border:none;font-size:9px;line-height:1;padding:0;min-height:0;box-shadow:none;vertical-align:1px;}
+  .sheet-tab-edit:hover{background:var(--brand);color:#fff;}
+  .sheet-tab-add{flex-shrink:0;padding:6px 12px;font-size:13px;font-weight:800;color:var(--text-muted);background:transparent;border:1px dashed var(--border-2);border-bottom:none;border-radius:6px 6px 0 0;min-height:0;box-shadow:none;}
+  .sheet-tab-add:hover{background:var(--cream);color:var(--brand);border-color:var(--brand);}
+
+  button{min-height:35px;padding:0 15px;border:1px solid var(--brand);border-radius:10px;background:var(--brand);color:#FCF7F0;font-size:12px;font-weight:700;cursor:pointer;transition:background .14s ease,box-shadow .14s ease,transform .06s ease;box-shadow:0 1px 2px rgba(120,70,30,0.18);}
+  button:hover{background:var(--brand-dark);}
+  button:active{transform:scale(.97);}
+
+  /* 수정기록 — 상시 노출 대신 버튼 눌러야 뜨는 모달로 */
+  .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:1000;align-items:center;justify-content:center;padding:20px;}
+  .modal-overlay.open{display:flex;}
+  .history-drawer{background:var(--card-bg);border:1px solid var(--cream-2);border-radius:14px;padding:16px 18px;width:100%;max-width:460px;max-height:80vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.2);}
+  .history-drawer-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+  .history-drawer h3{margin:0;font-size:13.5px;font-weight:800;}
+  .modal-close{min-height:0;padding:0;width:26px;height:26px;border:none;background:none;color:var(--text-secondary);font-size:20px;line-height:1;box-shadow:none;}
+  .modal-close:hover{background:var(--cream);border-radius:6px;}
+  .h-line{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;padding:9px 0;border-top:1px solid var(--cream-2);font-size:12.5px;}
+  .h-line:first-child{border-top:none;}
+  .h-code{font-weight:800;color:var(--brand);flex-shrink:0;}
+  .h-change{font-weight:700;font-variant-numeric:tabular-nums;flex-shrink:0;}
+  .h-detail{color:var(--text-secondary);}
+  .h-editor{color:var(--text-muted);margin-left:auto;white-space:nowrap;}
+  /* 수정기록 검색창 + 페이지 넘기기 */
+  #historyModal .history-drawer{max-width:640px;padding-top:0;}
+  #historyModal .history-drawer-head{position:sticky;top:0;z-index:2;background:var(--card-bg);padding-top:16px;margin-bottom:0;padding-bottom:8px;}
+  .h-search{position:sticky;top:46px;z-index:2;background:var(--card-bg);display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 0 10px;border-bottom:1px solid var(--cream-2);margin-bottom:4px;}
+  .h-search input,.h-search select{height:32px;border:1px solid var(--cream-2);border-radius:8px;padding:0 8px;font-size:12px;background:#fff;color:inherit;box-sizing:border-box;}
+  .h-search .h-dates{display:flex;align-items:center;gap:4px;flex:1 1 250px;min-width:0;}
+  .h-search .h-dates input{flex:1 1 0;min-width:0;}
+  .h-search .h-txt{flex:1 1 110px;min-width:0;}
+  .h-search select{flex:0 0 auto;}
+  .h-search .h-go{flex:0 0 auto;height:32px;padding:0 14px;border:0;border-radius:8px;background:var(--brand);color:#fff;font-size:12px;font-weight:700;cursor:pointer;}
+  .h-search input[type=search]{-webkit-appearance:none;appearance:none;}
+  .h-search input[type=search]::-webkit-search-cancel-button{display:none;}
+  .h-search-hint{width:100%;font-size:11px;color:var(--text-muted);display:flex;justify-content:space-between;gap:8px;}
+  .h-search-hint a{color:var(--brand);cursor:pointer;text-decoration:underline;}
+  .h-kind{font-size:10.5px;font-weight:800;padding:1px 6px;border-radius:5px;flex-shrink:0;background:var(--cream);color:var(--text-secondary);}
+  .h-kind.k-in{background:#e3f2e8;color:#1a7a45;}
+  .h-kind.k-out{background:#fde8e4;color:#c0392b;}
+  .h-kind.k-ret{background:#fff3d6;color:#a0660a;}
+  .h-kind.k-resv{background:#e6eefb;color:#2c5aa0;}
+  .h-pager{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:12px 0 2px;border-top:1px solid var(--cream-2);}
+  .h-pager button{min-height:0;height:28px;min-width:28px;padding:0 8px;font-size:12px;border-radius:7px;background:#fff;color:var(--text-secondary);border:1px solid var(--cream-2);box-shadow:none;}
+  .h-pager button:hover{background:var(--cream);}
+  .h-pager button.on{background:var(--brand);color:#FCF7F0;border-color:var(--brand);}
+  .h-pager button:disabled{opacity:.4;cursor:default;}
+  .h-pager .gap{align-self:center;color:var(--text-muted);font-size:12px;padding:0 2px;}
+
+  /* 재고수치는 엑셀처럼 셀 클릭하면 바로 고칠 수 있게(모달 없음) — 예약만 모달 */
+  .box-cell[contenteditable="true"]{cursor:text;background:var(--editable-bg);border-bottom:1px dashed var(--border-2);}
+  .box-cell[contenteditable="true"]:hover,.box-cell[contenteditable="true"]:focus{background:var(--editable-bg-hover);outline:none;}
+  .cha-cell[contenteditable="true"]{cursor:text;display:inline-block;border-bottom:1px dashed var(--border-2);border-radius:3px;padding:0 2px;}
+  .cha-cell[contenteditable="true"]:hover,.cha-cell[contenteditable="true"]:focus{background:var(--editable-bg-hover);outline:none;}
+
+  .reserve-field{margin-bottom:12px;}
+  .reserve-field label{display:block;font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:5px;}
+  .reserve-field input,.reserve-field select{width:100%;height:36px;border:1px solid var(--border);border-radius:8px;background:var(--surface-tint);padding:0 12px;font-size:13px;font-family:inherit;color:var(--text-primary);}
+  .reserve-actions{display:flex;gap:8px;margin-top:6px;}
+
+  .edit-toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,12px);background:var(--brand-dark);color:#fff;font-size:12.5px;font-weight:700;padding:9px 16px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,0.2);opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:2000;white-space:nowrap;}
+  .edit-toast.show{opacity:1;transform:translate(-50%,0);}
+
+  /* ── 인쇄: 시트마다 한 장씩, A4 꽉 채우기 ──
+     통짜로 scale() 축소하면 표가 작아지고 여백만 남아서, 대신 표 너비는 항상 A4 폭
+     그대로 두고 안 들어가는 시트만 글자크기·셀 padding(행 높이)을 줄여서 같은 폭
+     그대로 더 조밀하게 채운다(fitPrintPage). 이미 한 장에 들어가는 시트는 그대로 둠.
+     #printRoot는 display:none 대신 화면 밖(왼쪽 -99999px)에 항상 실제로 레이아웃되게
+     둬서, 인쇄 전에 실제 렌더링 높이를 측정할 수 있게 한다(display:none이면 높이가 0). */
+  #printRoot{position:fixed;left:-99999px;top:0;}
+  /* 표가 가로로 넓어서(8칸+예약현황) 기본 인쇄방향은 가로(landscape)로 둔다.
+     .print-page는 화면/인쇄 구분 없이 항상 정확히 297×210mm 고정 — 내용이 적으면
+     아래가 비어 보이고, 많으면 overflow:hidden으로 감싼다. 넘치는 내용은 이 고정된
+     틀 자체가 아니라 안쪽 래퍼(.print-page-inner)를 축소해서 맞춘다 — 틀 자체를
+     줄이면(예전 방식) 이미 세로로 길게 자라있는 상태라 가로세로가 같이 줄어들어
+     정사각형에 가깝게 찌그러지는 문제가 있었다. */
+  .print-page{background:#fff;box-sizing:border-box;width:297mm;height:210mm;overflow:hidden;padding:6mm 6mm 6mm 27mm;display:flex;align-items:center;justify-content:center;}
+  /* 표가 A4에 비해 작아서(축소 안 해도 꽉 참) 줄어들 필요 없으면 .print-page-inner가
+     이미 264mm(가용 폭) 그대로라 justify-content는 아무 영향이 없다 — 위아래만 정중앙.
+     반대로 표가 너무 커서 zoom으로 줄여야 하면, 줄어든 만큼 생기는 가로 여백은 전부
+     왼쪽(파일철 구멍 뚫는 쪽)에 쌓이게 오른쪽으로 붙인다. */
+  .print-page-inner{flex-shrink:0;width:264mm;}
+  .print-title{font-size:30px;font-weight:900;text-align:center;margin:0 0 10px;}
+  /* 입고현황 문구 — 인쇄 첫 페이지 제목 양옆(원래 빈 여백)에만 표시, 기존 표/셀 위치는 안 건드림 */
+  .print-title-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0 0 10px;}
+  .print-title-row .print-title{margin:0;flex:1;}
+  .print-incoming-box{flex:0 0 200px;min-width:0;font-size:11px;font-weight:600;padding-top:8px;color:#333;}
+  .print-incoming-table{border-collapse:collapse;font-size:11px;font-weight:600;}
+  .print-incoming-table td{padding:1px 5px 1px 0;white-space:nowrap;}
+  .print-incoming-table td.num{text-align:right;padding-right:0;}
+  .print-incoming-table td.num-mid{text-align:right;padding-right:20px;}
+  .print-incoming-table td.branch{color:#666;}
+  .print-incoming-label{font-size:12px;font-weight:800;white-space:nowrap;}
+  /* 입고현황 우측 10줄 초과 시 여러 열 — 묶음 전체가 원래 1열 자리 가운데에 오도록 */
+  .inc-cols{display:flex;align-items:flex-start;gap:26px;width:max-content;flex-shrink:0;}
+  .print-incoming-box.right.multi{display:flex;justify-content:center;}
+  .print-incoming-box.multi{display:flex;justify-content:center;}
+  .print-table{width:100%;border-collapse:collapse;}
+  .print-table th{background:var(--cream-2);color:var(--text-secondary);font-size:11px;font-weight:800;text-align:center;padding:4px 6px;border:1px solid var(--border);white-space:nowrap;}
+  .print-table td{padding:4px 6px;border:1px solid var(--border);vertical-align:middle;font-variant-numeric:tabular-nums;font-size:11px;}
+  .print-table td.num{text-align:right;}
+  .print-table tr.prod-first td{border-top:2.5px solid #333;}
+  .print-table .prod-cell{font-weight:800;text-align:center;background:var(--surface-tint);}
+  .print-table .spec-cell{font-size:0.5em;}
+  .print-table .stack-top{font-weight:700;}
+  .print-table .stack-sub{display:block;font-size:9px;color:var(--text-muted);font-variant-numeric:tabular-nums;}
+  .print-table .compat-tag{display:inline-block;font-size:9px;font-weight:800;color:var(--brand);background:var(--cream-2);border-radius:4px;padding:0 4px;margin-left:4px;}
+  .print-table .final-cell{background:var(--surface-tint);font-weight:700;}
+  .print-table .final-cell.neg{color:var(--danger);}
+  .print-table .resv-slots{display:flex;flex-wrap:wrap;gap:3px;}
+  .print-table .resv-slot{border:1px solid var(--border-2);border-radius:4px;padding:2px 5px;text-align:center;line-height:1.25;}
+  .print-table .resv-slot .co{display:block;font-size:8.5px;font-weight:800;white-space:nowrap;}
+  .print-table .resv-slot .box{display:inline;font-size:10.5px;font-weight:800;color:var(--warning);font-variant-numeric:tabular-nums;}
+  .print-table .resv-slot .ret{display:inline;font-size:9px;font-weight:800;color:var(--danger);font-variant-numeric:tabular-nums;margin-left:1px;}
+  .print-table .resv-slot .dt{display:block;font-size:8px;color:var(--text-muted);font-variant-numeric:tabular-nums;}
+  .print-table .resv-empty{color:var(--text-muted);font-size:10px;}
+  .print-caption{display:block;font-size:8.5px;font-weight:400;color:var(--text-muted);}
+
+  @media print {
+    @page{ size:A4 landscape; margin:0; }
+    html,body{ background:#fff !important; }
+    body.printing-stock > *:not(#printRoot){ display:none !important; }
+    body.printing-stock #printRoot{ position:static !important; left:auto !important; }
+    .print-page{ page-break-after:always; break-after:page; }
+    .print-page:last-child{ page-break-after:auto; break-after:auto; }
+  }
+
+  /* 자체 인쇄 미리보기 모달 — 일렉트론 인쇄창이 미리보기를 지원하지 않아서 대신 여기서 보여줌 */
+  .print-preview-overlay{display:none;position:fixed;inset:0;background:rgba(20,16,12,0.72);z-index:3000;align-items:center;justify-content:center;padding:20px;}
+  .print-preview-overlay.open{display:flex;}
+  .print-preview-box{background:#5a5550;border-radius:12px;width:100%;max-width:960px;height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,0.4);}
+  .print-preview-head{display:flex;align-items:center;gap:10px;padding:14px 20px;background:#3d3934;color:#fff;flex-shrink:0;}
+  .print-preview-head h3{margin:0;font-size:14px;font-weight:800;}
+  .print-preview-head .cnt{font-size:12px;color:#cfc7bd;}
+  .print-preview-head .modal-close{margin-left:auto;color:#fff;}
+  .print-preview-scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:24px;display:flex;flex-direction:column;align-items:center;gap:20px;}
+  .print-preview-scroll .print-page{box-shadow:0 6px 24px rgba(0,0,0,0.35);flex-shrink:0;}
+  .print-preview-foot{display:flex;gap:10px;justify-content:flex-end;padding:14px 20px;background:#3d3934;flex-shrink:0;}
+</style>
+
+<div class="app">
+  <div class="topbar">
+    <div class="topbar-outer-spacer"></div>
+    <div class="topbar-incoming-box" id="topbarIncomingLeft"></div>
+    <div class="topbar-center">
+      <h1>지복득마루 하남 재고현황</h1>
+      <span class="last-saved" id="lastSavedLabel"></span>
+    </div>
+    <div class="topbar-incoming-box right" id="topbarIncomingRight"></div>
+    <div class="topbar-outer-spacer"></div>
+  </div>
+  <div class="mode-tabs-center">
+    <div class="view-tabs">
+      <button class="view-tab active" id="tabResv" onclick="selectView('main','resv')">예약재고</button>
+      <button class="view-tab" id="tabRealtime" onclick="selectView('main','realtime')">실시간재고</button>
+      <span style="width:1px;background:var(--border-2);align-self:stretch;margin:4px 2px;"></span>
+      <button class="view-tab domain-tab" data-domain="other" onclick="selectView('other')">바람외재고</button>
+      <button class="view-tab domain-tab" data-domain="longterm" onclick="selectView('longterm')">장기재고</button>
+    </div>
+  </div>
+
+  <div class="list-view" id="listView">
+    <div class="toolbar">
+      <div class="toolbar-left" style="display:flex;align-items:center;gap:10px;">
+        <select id="stockMonthSelect" onchange="onStockMonthChange()" style="height:35px;border:1px solid var(--border);border-radius:8px;background:var(--card-bg);padding:0 10px;font-size:12px;font-weight:700;color:var(--text-primary);"></select>
+        <button class="row-btn ghost" style="height:35px;font-size:12px;" onclick="refreshStockBetaNow()">↻ 새로고침</button>
+        <span id="stockUpdateBadge" style="display:none;font-size:12px;font-weight:800;color:#fff;background:var(--danger);padding:4px 10px;border-radius:999px;cursor:pointer;" onclick="refreshStockBetaNow()">● 다른 사람이 수정함 · 새로고침</span>
+        <button class="row-btn ghost" style="height:35px;font-size:12px;" onclick="openPrintSelectModal()">인쇄</button>
+        <button class="row-btn ghost" style="height:35px;font-size:12px;" onclick="openHistoryModal()">수정기록</button>
+        <span id="autoSaveIndicator" style="font-size:12px;font-weight:700;color:var(--success);opacity:0;transition:opacity .25s;">저장되었습니다</span>
+      </div>
+      <div class="toolbar-right" style="display:flex;align-items:center;gap:8px;">
+        <button id="btnIncoming" class="row-btn ghost" style="height:35px;font-size:12px;" onclick="openIncomingModal()">입고현황</button>
+        <button id="btnEdit" style="height:35px;font-size:12px;" onclick="enterEditMode()">편집</button>
+        <button id="btnSave" style="height:35px;font-size:12px;display:none;" onclick="saveEdits()" title="편집 중 바꾼 내용은 바꾸는 즉시 저장됩니다">편집 완료</button>
+        <button id="btnNewProduct" class="row-btn ghost" style="height:35px;font-size:12px;display:none;" onclick="openNewProductModal()">＋ 새 품번</button>
+        <button id="btnMerge" class="row-btn ghost" style="height:35px;font-size:12px;display:none;" onclick="mergeCheckedLots()">선택 차수 합치기</button>
+        <!-- 편집모드 들어갔을 때만(편집권한자에 한해) 맨 우측에 나타남 — 자동 실행 없이 이 버튼을 눌러야만 다음달로 마감/이월된다 -->
+        <button id="btnMonthRollover" class="row-btn ghost" style="height:35px;font-size:12px;display:none;" onclick="openMonthRolloverModal()">📅 마감/이월</button>
+      </div>
+    </div>
+
+    <div id="shortageBanner" class="shortage-banner" style="display:none;"></div>
+
+    <div class="stock-table-wrap mode-resv" id="stockTableWrap">
+      <div class="table-banner" id="tableBanner">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;color:var(--text-secondary);"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <select id="productFilter" onchange="onProductFilterChange()"></select>
+        <button id="resvUnitToggleBtn" class="row-btn ghost" style="height:32px;font-size:12px;margin-left:auto;" onclick="toggleResvUnit()">예약현황 단위: BOX</button>
+      </div>
+      <div class="sheet-tabs" id="sheetTabs"></div>
+      <div class="stock-table-scroll" id="stockTableScroll">
+      <table class="stock-table" id="stockTable">
+        <colgroup>
+          <col style="width:6%;">
+          <col style="width:6%;">
+          <col style="width:6%;">
+          <col style="width:7%;">
+          <col style="width:4.7%;">
+          <col style="width:4.7%;">
+          <col style="width:55.6%;">
+          <col style="width:5%;">
+          <col style="width:5%;">
+        </colgroup>
+        <thead>
+          <tr>
+            <th>품번</th>
+            <th>차수 / 입고일자</th>
+            <th>호환여부</th>
+            <th>규격</th>
+            <th>BOX<br><span class="mode-caption">(차감전)</span></th>
+            <th>평<br><span class="mode-caption">(차감전)</span></th>
+            <th class="grp">
+              <span class="only-ship">출고현황 (업체 · 출고일자 · BOX)</span>
+              <span class="only-resv">예약현황 (업체 · 시공일자 · BOX)</span>
+            </th>
+            <th>BOX<br><span class="mode-caption" id="modeCapBox">(반영후)</span></th>
+            <th>평<br><span class="mode-caption" id="modeCapPy">(반영후)</span></th>
+          </tr>
+        </thead>
+        <tbody id="stockTbody"></tbody>
+      </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="printRoot"></div>
+
+<div class="modal-overlay" id="newSheetModal">
+  <div class="history-drawer" style="max-width:340px;">
+    <div class="history-drawer-head">
+      <h3>새 시트 추가</h3>
+      <button class="modal-close" onclick="closeNewSheetModal()">&times;</button>
+    </div>
+    <label style="font-size:12px;font-weight:700;color:#666;display:block;margin-bottom:8px;">시트 이름</label>
+    <input type="text" id="newSheetNameInput" placeholder="예: A21" style="width:100%;height:38px;border:1px solid var(--border);border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;box-sizing:border-box;">
+    <div style="font-size:11px;color:#999;margin-top:8px;line-height:1.5;">품번을 하나도 안 넣은 채로 새로고침하면 사라져요 — 품번추가로 첫 품번을 넣으면 그때부터 정식으로 저장됩니다.</div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closeNewSheetModal()">취소</button>
+      <button style="flex:1;" onclick="confirmNewSheet()">추가</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="renameSheetModal">
+  <div class="history-drawer" style="max-width:340px;">
+    <div class="history-drawer-head">
+      <h3>시트 이름 수정</h3>
+      <button class="modal-close" onclick="closeRenameSheetModal()">&times;</button>
+    </div>
+    <label style="font-size:12px;font-weight:700;color:#666;display:block;margin-bottom:8px;">시트 이름</label>
+    <input type="text" id="renameSheetNameInput" placeholder="예: A21" style="width:100%;height:38px;border:1px solid var(--border);border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;box-sizing:border-box;">
+    <div style="font-size:11px;color:#999;margin-top:8px;line-height:1.5;">이 시트에 등록된 모든 품번·차수·이력이 새 이름으로 함께 옮겨갑니다.</div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closeRenameSheetModal()">취소</button>
+      <button style="flex:1;" onclick="confirmRenameSheet()">저장</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="renameProductModal">
+  <div class="history-drawer" style="max-width:340px;">
+    <div class="history-drawer-head">
+      <h3>품번 이름 수정</h3>
+      <button class="modal-close" onclick="closeRenameProductModal()">&times;</button>
+    </div>
+    <label style="font-size:12px;font-weight:700;color:#666;display:block;margin-bottom:8px;">품번</label>
+    <input type="text" id="renameProductCodeInput" placeholder="예: A1801" style="width:100%;height:38px;border:1px solid var(--border);border-radius:8px;padding:0 10px;font-size:13px;font-family:inherit;box-sizing:border-box;">
+    <div style="font-size:11px;color:#999;margin-top:8px;line-height:1.5;">이 품번에 등록된 모든 차수·이력이 새 이름으로 함께 옮겨갑니다.</div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closeRenameProductModal()">취소</button>
+      <button style="flex:1;" onclick="confirmRenameProduct()">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="compatModal">
+  <div class="history-drawer" style="max-width:380px;">
+    <div class="history-drawer-head">
+      <h3 id="compatModalTitle">호환여부</h3>
+      <button class="modal-close" onclick="closeCompatModal()">&times;</button>
+    </div>
+    <textarea id="compatModalText" rows="6" style="width:100%;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;box-sizing:border-box;resize:vertical;"></textarea>
+    <div id="compatModalReadonlyHint" style="font-size:11px;color:#999;margin-top:8px;display:none;">이 내용은 김진재 대리만 수정할 수 있습니다.</div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closeCompatModal()">닫기</button>
+      <button id="compatModalSaveBtn" style="flex:1;" onclick="saveCompatModal()">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="printSelectModal">
+  <div class="history-drawer" style="max-width:380px;">
+    <div class="history-drawer-head">
+      <h3>인쇄할 탭 선택</h3>
+      <button class="modal-close" onclick="closePrintSelectModal()">&times;</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <button class="row-btn ghost" style="height:30px;font-size:12px;flex:1;" onclick="_printSelectAll(true)">전체선택</button>
+      <button class="row-btn ghost" style="height:30px;font-size:12px;flex:1;" onclick="_printSelectAll(false)">전체해제</button>
+    </div>
+    <div id="printSelectList" style="display:flex;flex-direction:column;gap:2px;max-height:340px;overflow-y:auto;border-top:1px dashed var(--border-2);padding-top:6px;"></div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closePrintSelectModal()">취소</button>
+      <button style="flex:1;" onclick="proceedToPrintPreview()">미리보기</button>
+    </div>
+  </div>
+</div>
+
+<div class="print-preview-overlay" id="printPreviewModal">
+  <div class="print-preview-box">
+    <div class="print-preview-head">
+      <h3>인쇄 미리보기</h3>
+      <span class="cnt" id="printPreviewCount"></span>
+      <button class="modal-close" onclick="closePrintPreview()">&times;</button>
+    </div>
+    <div class="print-preview-scroll" id="printPreviewScroll"></div>
+    <div class="print-preview-foot">
+      <button class="row-btn ghost" style="height:38px;font-size:13px;" onclick="closePrintPreview()">취소</button>
+      <button style="height:38px;font-size:13px;padding:0 24px;" onclick="confirmPrint()">인쇄</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="historyModal">
+  <div class="history-drawer">
+    <div class="history-drawer-head">
+      <h3>수정기록 (입고/출고/반품)</h3>
+      <button class="modal-close" onclick="closeHistoryModal()">&times;</button>
+    </div>
+    <form class="h-search" id="historySearch" action="#" autocomplete="off" onsubmit="event.preventDefault();runHistorySearch();">
+      <div class="h-dates">
+        <input type="date" id="hsFrom" title="시작일">
+        <span style="color:var(--text-muted);font-size:12px;">~</span>
+        <input type="date" id="hsTo" title="종료일">
+      </div>
+      <input type="search" class="h-txt" id="hsCo" placeholder="업체명" enterkeyhint="search">
+      <input type="search" class="h-txt" id="hsMat" placeholder="자재(품번·차수)" enterkeyhint="search">
+      <select id="hsKind" title="구분">
+        <option value="">전체</option>
+        <option value="입고">입고</option>
+        <option value="출고">출고</option>
+        <option value="반품">반품</option>
+      </select>
+      <button type="submit" class="h-go">검색</button>
+      <div class="h-search-hint"><span id="hsStatus">입력 후 Enter 또는 [검색] 버튼을 누르면 검색합니다.</span><a id="hsReset" style="display:none;" onclick="resetHistorySearch()">검색 해제</a></div>
+    </form>
+    <div class="h-item" id="historyLog">
+      <div class="h-line" style="color:var(--text-muted);">아직 기록이 없습니다 — 재고수치를 수정하면 여기 쌓입니다.</div>
+    </div>
+    <div class="h-pager" id="historyPager" style="display:none;"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="incomingModal">
+  <div class="history-drawer" style="max-width:560px;">
+    <div class="history-drawer-head">
+      <h3>입고현황 문구 (인쇄용, 항상 마지막 저장값 유지)</h3>
+      <button class="modal-close" onclick="closeIncomingModal()">&times;</button>
+    </div>
+    <div style="display:flex;gap:16px;padding:2px 0 4px;">
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:6px;">좌측 (품번 · 값 · 일정) — 품번을 비우면 "ㄴ"(가지)로 표시</div>
+        <div id="incomingLeftRows"></div>
+        <button type="button" class="row-btn ghost" style="height:28px;font-size:12px;margin-top:2px;" onclick="_incomingAddRow('incomingLeftRows', true)">+ 행 추가</button>
+        <div style="margin-top:10px;">
+          <div style="font-size:11px;color:#888;margin-bottom:4px;">고정 라벨 (행 목록 옆에 항상 표시, 예: C/T 발주)</div>
+          <input id="incomingLeftLabel" placeholder="예: C/T 발주" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:12px;">
+        </div>
+      </div>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:12px;font-weight:700;color:#666;margin-bottom:6px;">우측 (품번 · 값 · 일정) — 품번을 비우면 "ㄴ"(가지)로 표시</div>
+        <div id="incomingRightRows"></div>
+        <button type="button" class="row-btn ghost" style="height:28px;font-size:12px;margin-top:2px;" onclick="_incomingAddRow('incomingRightRows', true)">+ 행 추가</button>
+      </div>
+    </div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closeIncomingModal()">취소</button>
+      <button id="incomingSaveBtn" style="flex:1;" onclick="saveIncomingNotice()">저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="reserveModal">
+  <div class="history-drawer" style="max-width:380px;">
+    <div class="history-drawer-head">
+      <h3 id="reserveModalTitle">예약 등록</h3>
+      <button class="modal-close" onclick="closeReserveModal()">&times;</button>
+    </div>
+    <div class="reserve-field"><label>업체명</label><input type="text" id="entryCo" placeholder="업체명 입력" lang="ko"></div>
+    <div class="reserve-field"><label id="entryDateLabel">시공일자</label><input type="text" id="entryDate" placeholder="예: 26.9.15 / 26.9중 / 26.9~10월"></div>
+    <div class="reserve-field"><label id="entryBoxLabel">필요 BOX</label><input type="number" id="entryBox" placeholder="0"></div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closeReserveModal()">취소</button>
+      <button id="entrySubmitBtn" style="flex:1;" onclick="submitEntry()">등록</button>
+    </div>
+  </div>
+</div>
+
+<!-- 반품 등록 — 출고 카드의 BOX 숫자는 그대로 두고(초록색, 원래 나간 양 그대로),
+     반품분만 별도로 기입해서 카드에 빨간색 "(-n)"으로 따로 보이게 한다(누적 가능). -->
+<div class="modal-overlay" id="returnModal">
+  <div class="history-drawer" style="max-width:380px;">
+    <div class="history-drawer-head">
+      <h3 id="returnModalTitle">반품 등록</h3>
+      <button class="modal-close" onclick="closeReturnModal()">&times;</button>
+    </div>
+    <div class="reserve-field"><label id="returnBoxLabel">반품 BOX</label><input type="number" id="returnBox" placeholder="0"></div>
+    <div class="reserve-field"><label>반품일자</label><input type="text" id="returnDate" placeholder="예: 26.9.15"></div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closeReturnModal()">취소</button>
+      <button style="flex:1;" onclick="submitReturn()">등록</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="newProductModal">
+  <div class="history-drawer" style="max-width:380px;">
+    <div class="history-drawer-head">
+      <h3>새 품번 추가</h3>
+      <button class="modal-close" onclick="closeNewProductModal()">&times;</button>
+    </div>
+    <div class="reserve-field">
+      <label>상품군(시트)</label>
+      <select id="npSheet" onchange="fillInsertPosOptions();fillNpCodeOptions();"></select>
+    </div>
+    <div class="reserve-field">
+      <label>삽입 위치</label>
+      <select id="npInsertPos"></select>
+    </div>
+    <div class="reserve-field">
+      <label>품번</label>
+      <select id="npCodeSelect" onchange="onNpCodeSelectChange()" style="margin-bottom:6px;"></select>
+      <input type="text" id="npCode" placeholder="예: A1801">
+    </div>
+    <div class="reserve-field"><label>규격</label><input type="text" id="npSpec" placeholder="예: 14*190*1900"></div>
+    <div class="reserve-field"><label>헤베수 (㎡/BOX)</label><input type="number" id="npHeibei" step="0.001" placeholder="예: 2.166"></div>
+    <div style="border-top:1px dashed var(--border-2);margin:4px 0 12px;padding-top:10px;font-size:12px;font-weight:700;color:var(--text-secondary);">첫 차수(LOT) 입고 정보</div>
+    <div class="reserve-field"><label>차수명</label><input type="text" id="npCha" value="1차"></div>
+    <div class="reserve-field"><label>입고일자</label><input type="text" id="npInDate" placeholder="예: 26.9.15"></div>
+    <div class="reserve-field"><label>입고 BOX</label><input type="number" id="npBox" placeholder="0"></div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closeNewProductModal()">취소</button>
+      <button style="flex:1;" onclick="submitNewProduct()">등록</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="addLotModal">
+  <div class="history-drawer" style="max-width:380px;">
+    <div class="history-drawer-head">
+      <h3 id="addLotModalTitle">차수 추가</h3>
+      <button class="modal-close" onclick="closeAddLotModal()">&times;</button>
+    </div>
+    <div class="reserve-field"><label>차수명</label><input type="text" id="alCha" value="1차"></div>
+    <div class="reserve-field"><label>규격</label><input type="text" id="alSpec"></div>
+    <div class="reserve-field"><label>헤베수 (㎡/BOX)</label><input type="number" id="alHeibei" step="0.001"></div>
+    <div class="reserve-field"><label>입고일자</label><input type="text" id="alInDate" placeholder="예: 26.9.15"></div>
+    <div class="reserve-field"><label>입고 BOX</label><input type="number" id="alBox" placeholder="0"></div>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" style="height:35px;font-size:13px;flex:1;" onclick="closeAddLotModal()">취소</button>
+      <button style="flex:1;" onclick="submitAddLot()">등록</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="confirmModal">
+  <div class="history-drawer" style="max-width:340px;">
+    <p id="confirmModalMsg" style="margin:4px 0 18px;font-size:13.5px;line-height:1.6;color:var(--text-primary);white-space:pre-line;"></p>
+    <div class="reserve-actions">
+      <button class="row-btn ghost" id="confirmModalCancelBtn" style="height:35px;font-size:13px;flex:1;" onclick="_confirmModalResolve(false)">취소</button>
+      <button style="flex:1;" id="confirmModalOkBtn" onclick="_confirmModalResolve(true)">확인</button>
+    </div>
+  </div>
+</div>
+
+<div class="edit-toast" id="editToast"></div>
+
+<script>
+// "3분 전"처럼 상대시간으로 보여준다 — 오래된 기록은 절대 날짜(M.D)로 표시.
+function _historyRelTime(ms){
+  if (!ms) return '';
+  const diffMin = Math.floor((Date.now() - ms) / 60000);
+  if (diffMin < 1) return '방금 전';
+  if (diffMin < 60) return diffMin + '분 전';
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return diffHr + '시간 전';
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return diffDay + '일 전';
+  const d = new Date(ms);
+  return (d.getMonth() + 1) + '.' + d.getDate();
+}
+// ── 수정기록: 페이지 넘기기 + 검색(날짜·업체명·자재·구분, Enter 눌렀을 때만 검색) ──
+const HIST_PAGE_SIZE = 30;
+let _histState = { mode: 'browse', page: 1, total: 0, results: [] };
+// 기록 한 건에서 구분·업체명·자재를 뽑는다. 새 기록은 저장된 필드(kind/co/mat)를 그대로 쓰고,
+// 옛 기록(문장만 있음)은 화면에 보이는 문장 구조에서 읽어낸다. 저장(logHistory)과 검색이
+// 같은 함수를 쓰므로 둘의 기준이 어긋나지 않는다.
+function _histParse(r){
+  let code = '', change = '', detail = '';
+  try {
+    const doc = new DOMParser().parseFromString('<div>' + (r.text || '') + '</div>', 'text/html');
+    const g = sel => { const el = doc.querySelector(sel); return el ? el.textContent.replace(/\s+/g, ' ').trim() : ''; };
+    code = g('.h-code').replace(/^\[/, '').replace(/\]$/, '');
+    change = g('.h-change');
+    detail = g('.h-detail');
+  } catch(e) {}
+  let kind = r.kind || '';
+  if (!kind) {
+    let m;
+    if (/반품/.test(change)) kind = '반품';
+    else if (/^출고 등록/.test(change)) kind = '출고';
+    else if (/^예약 등록/.test(change)) kind = '예약';
+    else if (/^(신규 등록|차수 추가)/.test(change)) kind = '입고';
+    else if (/BOX$/.test(change) && (m = detail.match(/(입고|출고)\s*[\d.]+\s*BOX/))) kind = m[1];
+  }
+  let co = r.co ? String(r.co) : '';
+  if (!co && !r.kind) {
+    if (kind === '반품') co = detail.replace(/\s+(원출고|반품)\s.*$/, '').trim();
+    else if ((kind === '출고' || kind === '예약') && /등록/.test(change)) co = detail.replace(/\s*·.*$/, '').replace(/\s*-?[\d.]+\s*BOX\s*$/, '').trim();
+  }
+  const mat = r.mat ? String(r.mat) : (code === '마감/이월' ? '' : code);
+  return { kind, co, mat };
+}
+function _histDateTime(ms){
+  if (!ms) return '';
+  const d = new Date(ms), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '.' + p(d.getMonth() + 1) + '.' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function _histRowHtml(r){
+  const who = clean(r.editorName || '') + (r.editorTitle ? ' ' + clean(r.editorTitle) : '');
+  const meta = [_histDateTime(r.createdAtMs), who].filter(Boolean).join(' · ');
+  const k = _histParse(r).kind;
+  const kc = { '입고': 'k-in', '출고': 'k-out', '반품': 'k-ret', '예약': 'k-resv' }[k];
+  const badge = kc ? '<span class="h-kind ' + kc + '">' + k + '</span>' : '';
+  return '<div class="h-line">' + badge + (r.text || '') + (meta ? '<span class="h-editor">' + meta + '</span>' : '') + '</div>';
+}
+function _histMsg(msg, color){
+  return '<div class="h-line" style="color:' + (color || 'var(--text-muted)') + ';border-top:none;">' + msg + '</div>';
+}
+function _histRenderPager(){
+  const pager = document.getElementById('historyPager');
+  const total = _histState.mode === 'search' ? _histState.results.length : _histState.total;
+  const pages = Math.max(1, Math.ceil(total / HIST_PAGE_SIZE));
+  const cur = Math.min(_histState.page, pages);
+  if (pages <= 1) { pager.style.display = 'none'; pager.innerHTML = ''; return; }
+  const nums = new Set([1, pages]);
+  for (let i = cur - 2; i <= cur + 2; i++) if (i >= 1 && i <= pages) nums.add(i);
+  const list = [...nums].sort((a, b) => a - b);
+  let html = '<button ' + (cur <= 1 ? 'disabled' : '') + ' onclick="gotoHistoryPage(' + (cur - 1) + ')">‹ 이전</button>';
+  let prev = 0;
+  list.forEach(n => {
+    if (n - prev > 1) html += '<span class="gap">…</span>';
+    html += '<button class="' + (n === cur ? 'on' : '') + '" onclick="gotoHistoryPage(' + n + ')">' + n + '</button>';
+    prev = n;
+  });
+  html += '<button ' + (cur >= pages ? 'disabled' : '') + ' onclick="gotoHistoryPage(' + (cur + 1) + ')">다음 ›</button>';
+  pager.innerHTML = html;
+  pager.style.display = 'flex';
+}
+function _histScrollTop(){
+  const d = document.querySelector('#historyModal .history-drawer');
+  if (d) d.scrollTop = 0;
+}
+// n === 0 → 창을 새로 열었을 때(부모 쪽 페이지 캐시를 비우고 1페이지부터 + 전체 건수 다시 셈)
+async function gotoHistoryPage(n){
+  const log = document.getElementById('historyLog');
+  if (_histState.mode === 'search') {
+    const pages = Math.max(1, Math.ceil(_histState.results.length / HIST_PAGE_SIZE));
+    _histState.page = Math.max(1, Math.min(n, pages));
+    const s = (_histState.page - 1) * HIST_PAGE_SIZE;
+    const rows = _histState.results.slice(s, s + HIST_PAGE_SIZE);
+    log.innerHTML = rows.length ? rows.map(_histRowHtml).join('') : _histMsg('검색 결과가 없습니다.');
+    _histRenderPager();
+    _histScrollTop();
+    return;
+  }
+  const reset = n === 0;
+  const page = Math.max(1, n || 1);
+  log.innerHTML = _histMsg('불러오는 중...');
+  try {
+    const res = await _parentRequest('getHistoryPage', { page, pageSize: HIST_PAGE_SIZE, reset }, 60000);
+    if (_histState.mode !== 'browse') return;
+    _histState.page = page;
+    if (res && res.total != null) _histState.total = res.total;
+    const rows = (res && res.rows) || [];
+    log.innerHTML = rows.length ? rows.map(_histRowHtml).join('')
+      : _histMsg(_histState.total ? '이 페이지에는 기록이 없습니다.' : '아직 기록이 없습니다 — 재고수치를 수정하면 여기 쌓입니다.');
+    document.getElementById('hsStatus').textContent = '전체 ' + _histState.total.toLocaleString() + '건 · 입력 후 Enter 또는 [검색] 버튼을 누르면 검색합니다.';
+    _histRenderPager();
+    _histScrollTop();
+  } catch(e) {
+    log.innerHTML = _histMsg('불러오기 실패: ' + clean(e.message).replace(/[<>]/g, ''), '#c0392b');
+  }
+}
+// 띄어쓰기·하이픈·가운뎃점 등은 무시하고 비교("JBD 20" = "JBD-20")
+function _histNorm(s){ return String(s || '').replace(/[\s\-_·.\/]+/g, '').toLowerCase(); }
+async function runHistorySearch(){
+  const from = document.getElementById('hsFrom').value;
+  const to = document.getElementById('hsTo').value;
+  const co = _histNorm(document.getElementById('hsCo').value);
+  const mat = _histNorm(document.getElementById('hsMat').value);
+  const kind = document.getElementById('hsKind').value;
+  if (!from && !to && !co && !mat && !kind) { resetHistorySearch(); return; }
+  const fromMs = from ? new Date(from + 'T00:00:00').getTime() : null;
+  const toMs = to ? new Date(to + 'T23:59:59.999').getTime() : null;
+  if (fromMs != null && toMs != null && fromMs > toMs) {
+    document.getElementById('hsStatus').textContent = '시작일이 종료일보다 늦습니다.';
+    return;
+  }
+  _histState.mode = 'search';
+  const log = document.getElementById('historyLog');
+  document.getElementById('historyPager').style.display = 'none';
+  log.innerHTML = _histMsg('검색 중...');
+  document.getElementById('hsStatus').textContent = '검색 중...';
+  try {
+    const rows = await _parentRequest('searchHistory', { fromMs, toMs }, 120000);
+    if (_histState.mode !== 'search') return;
+    _histState.results = (rows || []).filter(r => {
+      const p = _histParse(r);
+      if (kind && p.kind !== kind) return false;
+      if (co && !_histNorm(p.co).includes(co)) return false;
+      if (mat && !_histNorm(p.mat).includes(mat)) return false;
+      return true;
+    });
+    document.getElementById('hsStatus').textContent = '검색 결과 ' + _histState.results.length.toLocaleString() + '건';
+    document.getElementById('hsReset').style.display = '';
+    gotoHistoryPage(1);
+  } catch(e) {
+    log.innerHTML = _histMsg('검색 실패: ' + clean(e.message).replace(/[<>]/g, ''), '#c0392b');
+    document.getElementById('hsStatus').textContent = '검색 실패';
+  }
+}
+function _histClearInputs(){
+  ['hsFrom', 'hsTo', 'hsCo', 'hsMat'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('hsKind').value = '';
+  document.getElementById('hsReset').style.display = 'none';
+}
+function resetHistorySearch(){
+  _histClearInputs();
+  _histState = { mode: 'browse', page: 1, total: _histState.total, results: [] };
+  gotoHistoryPage(1);
+}
+(function initHistorySearch(){
+  const box = document.getElementById('historySearch');
+  if (!box) return;
+  // 한글 입력 조합 중 Enter(조합 확정)는 무시 — 확정 후 다시 누르는 Enter에서만 검색
+  // (2026-12-11) 휴대폰 한글 키보드는 Enter도 keyCode 229로 와서 여기서 걸러졌다 → 검색창을 form으로 바꿔
+  //   키보드의 '검색' 키(enterkeyhint)·[검색] 버튼은 form submit으로 검색(PC Enter는 아래에서 처리, preventDefault로 중복 없음)
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); runHistorySearch(); }
+  });
+  // 구분(입고/출고/반품) 드롭다운은 고르는 순간 선택이 끝나므로 Enter 없이 바로 검색
+  // (날짜·업체명·자재는 그대로 Enter 눌렀을 때만)
+  const kindSel = document.getElementById('hsKind');
+  if (kindSel) kindSel.addEventListener('change', () => runHistorySearch());
+})();
+async function openHistoryModal(){
+  document.getElementById('historyModal').classList.add('open');
+  _histClearInputs();
+  document.getElementById('hsStatus').textContent = '입력 후 Enter 또는 [검색] 버튼을 누르면 검색합니다.';
+  _histState = { mode: 'browse', page: 1, total: 0, results: [] };
+  gotoHistoryPage(0);
+}
+function closeHistoryModal(){ document.getElementById('historyModal').classList.remove('open'); }
+
+// ── 입고현황 문구(인쇄용) — 월과 무관하게 항상 마지막 저장값 하나만 유지 ──
+//   좌측: (2026-11-27~ 우측과 동일) [품번, 값, 일정] 행 목록 + 옆에 항상 붙는 고정 라벨(예: "C/T 발주").
+//   우측: [품번, 값, 일정] 행 목록 — 품번을 비우면 "ㄴ"(가지, 바로 위 품번에 딸린 값)로 표시.
+//   실제 입력값(≒ 기호 등)은 인쇄 시 자동으로 붙여서 만들어주므로 여기선 숫자만 입력하면 된다.
+function _incomingRowHtml(hasWhen){
+  return '<div class="incoming-row" style="display:flex;gap:6px;margin-bottom:4px;align-items:center;">'
+    + '<span class="inc-drag" title="드래그해서 순서 이동">⠿</span>'
+    + '<input class="inc-code" placeholder="' + (hasWhen ? '품번(비우면 ㄴ)' : '품번') + '" style="flex:1;min-width:0;padding:5px 7px;border:1px solid var(--border);border-radius:6px;font-size:12px;box-sizing:border-box;">'
+    + '<input class="inc-value" placeholder="값" style="width:56px;padding:5px 7px;border:1px solid var(--border);border-radius:6px;font-size:12px;box-sizing:border-box;">'
+    + (hasWhen ? '<input class="inc-when" placeholder="9/30" style="width:64px;padding:5px 7px;border:1px solid var(--border);border-radius:6px;font-size:12px;box-sizing:border-box;">' : '')
+    + '<button type="button" class="row-btn ghost" style="width:26px;height:26px;padding:0;font-size:13px;flex-shrink:0;" onmousedown="event.preventDefault()" onclick="this.closest(\'.incoming-row\').remove()">×</button>'
+    + '</div>';
+}
+function _incomingAddRow(containerId, hasWhen){
+  const wrap = document.getElementById(containerId);
+  const tmp = document.createElement('div');
+  tmp.innerHTML = _incomingRowHtml(hasWhen);
+  wrap.appendChild(tmp.firstChild);
+}
+function _incomingRenderRows(containerId, rows, hasWhen){
+  const wrap = document.getElementById(containerId);
+  wrap.innerHTML = '';
+  (rows && rows.length ? rows : [{}]).forEach(r => {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = _incomingRowHtml(hasWhen);
+    const rowEl = tmp.firstChild;
+    rowEl.querySelector('.inc-code').value = r.code || '';
+    rowEl.querySelector('.inc-value').value = r.value || '';
+    if (hasWhen) rowEl.querySelector('.inc-when').value = r.when || '';
+    wrap.appendChild(rowEl);
+  });
+}
+function _incomingCollectRows(containerId, hasWhen){
+  const wrap = document.getElementById(containerId);
+  const rows = [];
+  wrap.querySelectorAll('.incoming-row').forEach(rowEl => {
+    const code = rowEl.querySelector('.inc-code').value.trim();
+    const value = rowEl.querySelector('.inc-value').value.trim();
+    const when = hasWhen ? rowEl.querySelector('.inc-when').value.trim() : '';
+    if (!code && !value && !when) return; // 완전히 빈 행은 저장하지 않음
+    rows.push({ code, value, when });
+  });
+  return rows;
+}
+function openIncomingModal(){
+  _incomingRenderRows('incomingLeftRows', _incomingNotice.leftRows, true);
+  _incomingRenderRows('incomingRightRows', _incomingSortRightRows(_incomingNotice.rightRows), true);
+  document.getElementById('incomingLeftLabel').value = _incomingNotice.leftLabel || '';
+  document.getElementById('incomingModal').classList.add('open');
+}
+function closeIncomingModal(){ document.getElementById('incomingModal').classList.remove('open'); }
+async function saveIncomingNotice(){
+  const leftRows = _incomingCollectRows('incomingLeftRows', true);
+  const rightRows = _incomingSortRightRows(_incomingCollectRows('incomingRightRows', true));
+  const leftLabel = document.getElementById('incomingLeftLabel').value.trim();
+  const btn = document.getElementById('incomingSaveBtn');
+  btn.disabled = true; btn.textContent = '저장 중...';
+  try {
+    const payload = { leftRows, rightRows, leftLabel };
+    await _parentRequest('saveIncomingNotice', payload);
+    _incomingNotice = payload;
+    renderIncomingBar();
+    closeIncomingModal();
+    if (typeof showToast === 'function') showToast('저장되었습니다');
+  } catch(e) {
+    showAlert('저장 실패: ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '저장';
+  }
+}
+
+// ── 입고현황 행 드래그 순서변경 — 손잡이(⠿)를 눌러 위/아래로 끌면 그 자리에서 바로
+//    DOM 순서가 바뀐다. 실제 저장 순서는 saveIncomingNotice가 그 시점의 DOM 순서
+//    그대로 읽어가므로(_incomingCollectRows) 별도 데이터 갱신 없이 이것만으로 충분하다.
+//    재고현황 품번/차수 드래그 순서변경(initRowDragReorder)과 같은 Pointer Events 방식.
+(function initIncomingDragReorder(){
+  const modal = document.getElementById('incomingModal');
+  if (!modal) return;
+  let dragRow = null, container = null, targetRow = null, targetAfter = false;
+
+  function cleanup(){
+    if (dragRow) dragRow.classList.remove('inc-dragging-source');
+    if (targetRow) targetRow.classList.remove('inc-drop-target', 'inc-drop-target-after');
+    dragRow = null; container = null; targetRow = null;
+  }
+
+  modal.addEventListener('pointerdown', (e) => {
+    const handle = e.target.closest('.inc-drag');
+    if (!handle) return;
+    const row = handle.closest('.incoming-row');
+    if (!row) return;
+    e.preventDefault();
+    dragRow = row;
+    container = row.parentElement;
+    dragRow.classList.add('inc-dragging-source');
+    try { handle.setPointerCapture(e.pointerId); } catch(err) {}
+  }, { passive: false });
+
+  modal.addEventListener('pointermove', (e) => {
+    if (!dragRow) return;
+    e.preventDefault();
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const row = el ? el.closest('.incoming-row') : null;
+    if (targetRow && targetRow !== row) targetRow.classList.remove('inc-drop-target', 'inc-drop-target-after');
+    if (!row || row === dragRow || row.parentElement !== container) { targetRow = null; return; }
+    const rect = row.getBoundingClientRect();
+    targetAfter = (e.clientY - rect.top) > rect.height / 2;
+    row.classList.toggle('inc-drop-target', !targetAfter);
+    row.classList.toggle('inc-drop-target-after', targetAfter);
+    targetRow = row;
+  }, { passive: false });
+
+  modal.addEventListener('pointerup', () => {
+    if (!dragRow) return;
+    const source = dragRow, target = targetRow, after = targetAfter;
+    cleanup();
+    if (!target || target === source) return;
+    if (after) target.after(source); else target.before(source);
+  });
+  modal.addEventListener('pointercancel', cleanup);
+})();
+
+// 실제 "바람자재" 엑셀(2026.08) 데이터 — 14개 시트, 품번별 차수(LOT) 원본 그대로.
+// 지금은 예약/출고 실적이 없는 스냅샷이라 예약재고=실시간재고와 같은 값으로 시작한다.
+let SHEET_DATA = {};
+
+// ★ 편집모드: "편집" 눌러야만 셀/버튼이 활성화된다. 편집 중 바꾼 내용은 DB(작업용 사본)에만
+//   쌓이다가 "저장"을 눌러야 SHEET_DATA(진짜 데이터)에 반영되고, "취소"를 누르면 DB를 버리고
+//   원래 SHEET_DATA로 되돌아간다 — blur/클릭 즉시 반영되던 이전 방식과 달리 명시적 저장이 필요.
+let editMode = false;
+let DB = SHEET_DATA;
+let lastSavedAt = null;
+let currentSheet = Object.keys(DB)[0];
+
+function clean(s){ return String(s||'').replace(/[\r\n]+/g,' ').trim(); }
+// 품번 칸 표시용: "A1702 (특이사항)" → 괄호부터 다음 줄로("A1702<br>(특이사항)"). 화면 표·인쇄 공용.
+//   괄호가 맨 앞이면(품번 자체가 괄호로 시작) 그대로 둔다.
+function codeCellHtml(code){ return String(code||'').replace(/^(.*?\S)\s*([(（].*)$/, '$1<br>$2'); }
+function esc(s){ return clean(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
+// 지저분한 원본 데이터(줄바꿈 등)를 가진 code/cha를 비교할 때 쓴다 — 버튼 onclick에 박히는
+// 값은 esc()/clean()을 거쳐 이미 정리된 문자열인데, 실제 저장된 값은 원본 그대로라 단순
+// === 비교로는 안 맞을 수 있어서, 양쪽 다 clean() 거친 뒤 비교한다.
+function _eq(a, b){ return clean(a||'-') === clean(b||'-'); }
+function findLot(sheetName, code, cha){
+  const sheet = DB[sheetName];
+  if (!sheet) return null;
+  const prod = sheet.products.find(p => _eq(p.code, code));
+  if (!prod) return null;
+  const lot = prod.lots.find(l => _eq(l.cha, cha));
+  if (!lot) return null;
+  return { sheet, prod, lot };
+}
+function finalOf(lot, kind){
+  // 반품(ret)은 나간 물량 중 일부가 되돌아온 것 — 순수 출고량(box)에서 반품분을 뺀
+  // 만큼만 실제로 재고에서 빠진 것으로 계산한다.
+  const sumBox = list => (list || []).reduce((s,x) => s + (typeof x.box === 'number' ? x.box : 0) - (typeof x.ret === 'number' ? x.ret : 0), 0);
+  // 실시간재고: 이미 나간 출고분만 뺀 "지금 실물 재고". 예약재고: 예약도 결국 나중에 나갈
+  // 물량이라, 이미 나간 출고분까지 같이 빼야 진짜 남을 재고가 맞다.
+  const used = kind === 'ship' ? sumBox(lot.ship) : sumBox(lot.ship) + sumBox(lot.resv);
+  const finalBox = Math.round((lot.box - used) * 10) / 10;
+  const ratio = (parseFloat(lot.heibei) || 0) / 3.24;
+  const finalPy = Math.round(finalBox * ratio * 100) / 100;
+  return { finalBox, finalPy };
+}
+
+// 날짜 비슷한 문자열(yy.m.d)은 앞으로, "26.9중"/"연기" 같은 애매한 표기는 뒤로 보내면서 정렬
+// ★ 예전엔 "yy.m" / "yy.m.d" 정확한 형태만 날짜로 인식하고, "26.9초"/"26.6~7월"처럼
+//   흔히 쓰는 대략적인 표기는 전부 "인식 불가"로 묶어서 맨 뒤로 보냈다 — 그 안에서는
+//   순서가 뒤죽박죽이라, 예를 들어 정확한 형식인 "26.10"이 대략적 표기인 "26.9초"보다
+//   먼저 오는(시기상 거꾸로 된) 문제가 있었다. 초/중/말(월초/중순/월말)과 "6~7월" 같은
+//   범위(앞쪽 달 기준)까지 같이 파싱해서, 실제 인식 불가한 문구("연기","체크중","미정" 등)만
+//   맨 뒤로 보낸다.
+function _parseApproxDate(dateStr){
+  const s = String(dateStr || '').trim();
+  const m = /^(\d{2})\.(\d{1,2})/.exec(s);
+  if (!m) return null;
+  const yy = parseInt(m[1], 10), mm = parseInt(m[2], 10);
+  const rest = s.slice(m[0].length);
+  const dm = /^\.(\d{1,2})/.exec(rest);
+  let dd = 1;
+  if (dm) dd = parseInt(dm[1], 10);
+  else if (rest.indexOf('말') !== -1) dd = 25;
+  else if (rest.indexOf('중') !== -1) dd = 15;
+  else if (rest.indexOf('초') !== -1) dd = 5;
+  return yy*10000 + mm*100 + dd;
+}
+// 예약 카드의 일정이 오늘보다 과거인지 판단할 때 쓰는 "오늘" 값 — _parseApproxDate와 같은
+// yy*10000+mm*100+dd 형식으로 맞춰서 바로 비교 가능하게 한다.
+function _todayApproxNum(){
+  const d = new Date();
+  return (d.getFullYear()%100)*10000 + (d.getMonth()+1)*100 + d.getDate();
+}
+// 출고 등록 모달의 날짜 기본값 — 다른 곳과 같은 "yy.m.d" 표기로 채워준다.
+function _todayApproxDateStr(){
+  const d = new Date();
+  return (d.getFullYear()%100) + '.' + (d.getMonth()+1) + '.' + d.getDate();
+}
+function sortByDate(list){
+  return list.map((s,i) => ({s,i})).sort((a,b) => {
+    const na = _parseApproxDate(a.s.date);
+    const nb = _parseApproxDate(b.s.date);
+    if (na !== null && nb === null) return -1;
+    if (na === null && nb !== null) return 1;
+    if (na === null && nb === null) return 0;
+    return na - nb;
+  });
+}
+// 예약/출고 카드의 BOX 숫자를 사용자 선택에 따라 평으로 환산해서 보여줄 수 있게 —
+// 선택은 브라우저에 저장돼서 사용자마다 따로 기억된다.
+function _resvUnitKey(){ return 'stockResvUnit_' + _stockUserId; }
+function isResvUnitPy(){
+  try { return localStorage.getItem(_resvUnitKey()) === 'py'; } catch(e) { return false; }
+}
+function toggleResvUnit(){
+  const next = isResvUnitPy() ? 'box' : 'py';
+  try { localStorage.setItem(_resvUnitKey(), next); } catch(e) {}
+  renderSheet(currentSheet);
+}
+function _resvDisplayValue(box, heibei){
+  if (box === '' || box == null) return '-';
+  if (!isResvUnitPy()) return box;
+  const ratio = (parseFloat(heibei) || 0) / 3.24;
+  return Math.round(box * ratio * 100) / 100;
+}
+function slotsHtml(list, kind, sheetName, code, cha, heibei){
+  const cls = kind === 'ship' ? ' ship' : '';
+  const ctx = "'" + esc(sheetName) + "','" + esc(code) + "','" + esc(cha) + "'";
+  const unitLabel = isResvUnitPy() ? '평' : '';
+  const draggable = kind === 'resv'; // 예약만 차수 간 드래그 이동 대상 — 출고는 이미 확정된 내역이라 제외
+  // 편집모드 + 편집권한일 때만 카드 안 업체명/BOX/일정을 바로 고칠 수 있게 — 삭제 후
+  // 재등록할 필요 없이. BOX는 평 단위로 보고 있을 때는 헤베수로 환산해서 저장한다.
+  const cardEditAttr = (canEditStock && editMode) ? ' contenteditable="true"' : '';
+  const dataAttrs = ' data-sheet="' + esc(sheetName) + '" data-code="' + esc(code) + '" data-cha="' + esc(cha) + '" data-heibei="' + esc(heibei || '') + '" data-kind="' + kind + '"';
+  // 예약(resv)만 대상 — 출고는 이미 끝난 확정 내역이라 "과거 지난 일정" 경고가 의미 없다.
+  const todayNum = kind === 'resv' ? _todayApproxNum() : null;
+  const items = sortByDate(list).map(({s,i}) => {
+    const dNum = todayNum !== null ? _parseApproxDate(s.date) : null;
+    const overdueCls = (dNum !== null && dNum < todayNum) ? ' overdue' : '';
+    const retNum = typeof s.ret === 'number' ? s.ret : 0;
+    // 반품 숫자 자체를 눌러도 같은 모달이 열려서(현재값이 미리 채워짐) 수정/취소(0으로) 가능하다.
+    const retClickAttr = (kind === 'ship' && canEditStock && editMode) ? ' onclick="openReturnModal(' + ctx + ',' + i + ')" title="반품 수정/취소" style="cursor:pointer;text-decoration:underline;"' : '';
+    const retHtml = (kind === 'ship' && retNum > 0)
+      ? '<span class="ret"' + retClickAttr + '>(-' + _resvDisplayValue(retNum, heibei) + unitLabel + ')</span>' : '';
+    return '<div class="resv-slot' + cls + overdueCls + '"' + dataAttrs + ' data-idx="' + i + '">'
+    + (overdueCls ? '<span class="slot-overdue" title="일정이 지났습니다">!</span>' : '')
+    + (draggable ? '<span class="slot-drag edit-only" title="드래그해서 다른 차수로 이동">⠿</span>' : '')
+    + (kind === 'ship' ? '<button class="slot-return edit-only" title="반품 등록" onclick="openReturnModal(' + ctx + ',' + i + ')">↩</button>' : '')
+    + '<span class="co slot-co-edit"' + cardEditAttr + '>' + clean(s.co) + '</span><span class="box slot-box-edit"' + cardEditAttr + '>' + _resvDisplayValue(s.box, heibei) + unitLabel + '</span>' + retHtml + '<span class="box-dt-sep">/</span><span class="dt slot-dt-edit"' + cardEditAttr + '>' + clean(s.date) + '</span>'
+    + '<button class="slot-del edit-only" title="삭제" onclick="deleteSlot(' + ctx + ',\'' + kind + '\',' + i + ')">&times;</button></div>';
+  }).join('');
+  return items + '<button class="resv-add edit-only" onclick="openEntryModal(\'' + kind + '\',' + ctx + ')">＋</button>';
+}
+
+// 상단 검색창 대신 품번 드롭다운으로 필터 — 시트 바뀌면 그 시트 품번 목록으로 다시 채운다.
+let selectedProductFilter = '__all__';
+function rebuildProductFilterOptions(name){
+  const sel = document.getElementById('productFilter');
+  const sheet = DB[name];
+  // ★ 바람외재고/장기재고처럼 아직 시트가 하나도 없는(품번을 하나도 안 넣은) 빈 상태일 땐
+  //   sheet 자체가 undefined라 여기서 그냥 죽었었다 — 빈 배열로 안전하게 처리.
+  const products = ((sheet && sheet.products) || []).filter(p => p.lots.some(l => l.cha || l.spec || l.box));
+  const keep = products.some(p => p.code === selectedProductFilter) ? selectedProductFilter : '__all__';
+  sel.innerHTML = '<option value="__all__">전체 품번</option>' + products.map(p =>
+    '<option value="' + p.code.replace(/"/g,'&quot;') + '">' + clean(p.code) + '</option>'
+  ).join('');
+  sel.value = keep;
+  selectedProductFilter = keep;
+}
+function onProductFilterChange(){
+  selectedProductFilter = document.getElementById('productFilter').value;
+  renderSheet(currentSheet);
+}
+
+function renderSheet(name){
+  currentSheet = name;
+  try { if (name) sessionStorage.setItem('stockBetaSheet', name); } catch(e) {}
+  rebuildProductFilterOptions(name);
+  document.querySelectorAll('.sheet-tab').forEach(t => t.classList.toggle('active', t.dataset.sheet === name));
+  const unitBtn = document.getElementById('resvUnitToggleBtn');
+  if (unitBtn) unitBtn.textContent = '예약현황 단위: ' + (isResvUnitPy() ? '평' : 'BOX');
+  const tbody = document.getElementById('stockTbody');
+  const sheet = DB[name];
+  const rowsHtml = [];
+  const shortages = [];
+  const editAttr = canEditStock ? ' contenteditable="true"' : ''; // 편집권한 없으면 차수/입고일/규격/BOX 칸 자체를 수정 불가로
+  // ★ 시트가 아예 없는(품번 하나도 안 넣은) 빈 도메인일 땐 sheet가 undefined라 그냥 죽었었다.
+  const sortedProducts = _sortedProductsOf(name);
+  sortedProducts.forEach(prod => {
+    const lots = prod.lots.filter(l => l.cha || l.spec || l.box);
+    if (!lots.length) return;
+    const hasCustomChaOrder = lots.some(l => l.sortOrder != null);
+    lots.sort((a, b) => hasCustomChaOrder
+      ? ((a.sortOrder != null ? a.sortOrder : 999999) - (b.sortOrder != null ? b.sortOrder : 999999))
+      : (_chaSortKey(a.cha) - _chaSortKey(b.cha)));
+    const code = clean(prod.code);
+    const codeAttr = esc(prod.code);
+    // ★ 재고부족 배너는 지금 화면에 필터로 걸러진 품번만이 아니라 전체 품번 기준으로 항상
+    //   계산한다 — 특정 품번만 보고 있을 때 다른 품번 부족이 배너에서 안 보이던 문제 수정.
+    //   실제 행(rowsHtml)만 필터를 적용해서 화면엔 필터링된 품번만 보여준다.
+    const isFilteredOut = selectedProductFilter !== '__all__' && prod.code !== selectedProductFilter;
+    lots.forEach((lot, idx) => {
+      const cha = clean(lot.cha || '-');
+      const chaAttr = esc(lot.cha || '-');
+      const spec = clean(lot.spec).replace(/\*/g, '×');
+      const heibeiNum = parseFloat(lot.heibei) || 0;
+      const kind = currentMode === 'realtime' ? 'ship' : 'resv';
+      const { finalBox, finalPy } = finalOf(lot, kind);
+      if (finalBox < 0) shortages.push(code + ' · ' + cha + ' (' + finalBox + ' BOX 부족)');
+      if (isFilteredOut) return;
+      // 예약재고 모드에서는 "현재고(차감전)"도 이미 나간 출고분은 뺀 진짜 실물 재고를 기준으로
+      // 보여준다(원본 box는 실시간재고 모드에서만 의미 있는 원래 수치라 그대로 편집 가능하게 두고,
+      // 예약재고 모드에서는 계산값이라 편집 못 하게 막는다).
+      const shipSum = (lot.ship || []).reduce((s,x) => s + (typeof x.box === 'number' ? x.box : 0) - (typeof x.ret === 'number' ? x.ret : 0), 0);
+      const boxRatio = (parseFloat(lot.heibei) || 0) / 3.24;
+      const curBox = currentMode === 'realtime' ? lot.box : Math.round((lot.box - shipSum) * 10) / 10;
+      const curPy = currentMode === 'realtime' ? lot.py : Math.round(curBox * boxRatio * 100) / 100;
+      const boxEditAttr = currentMode === 'realtime' ? editAttr : '';
+      rowsHtml.push(
+        '<tr' + (idx === 0 ? ' class="prod-first"' : '') + ' data-sheet="' + esc(name) + '" data-code="' + codeAttr + '" data-cha="' + chaAttr + '">'
+        + (idx === 0 ? (
+            '<td class="prod-cell" rowspan="' + lots.length + '">'
+            + '<span class="row-drag prod-drag edit-only" title="드래그해서 품번 순서 이동">⠿</span>' + codeCellHtml(code)
+            + '<div class="prod-actions edit-only">'
+            + '<button class="prod-action-btn" title="품번 이름 수정" onclick="openRenameProductModal(\'' + esc(name) + '\',\'' + codeAttr + '\')">수정</button>'
+            + '<button class="prod-action-btn" title="품번 삭제" onclick="deleteProduct(\'' + esc(name) + '\',\'' + codeAttr + '\')">삭제</button>'
+            + '<button class="prod-action-btn" onclick="openAddLotModal(\'' + esc(name) + '\',\'' + codeAttr + '\')">차수추가</button>'
+            + '</div></td>'
+          ) : '')
+        + '<td class="stack-cell">'
+          + '<input type="checkbox" class="lot-check edit-only" data-sheet="' + esc(name) + '" data-code="' + codeAttr + '" data-cha="' + chaAttr + '">'
+          + '<span class="row-drag cha-drag edit-only" title="드래그해서 차수 순서 이동">⠿</span>'
+          + '<span class="stack-top cha-cell"' + editAttr + ' data-sheet="' + esc(name) + '" data-code="' + codeAttr + '" data-cha="' + chaAttr + '">' + cha + '</span>'
+          + '<button class="icon-btn edit-only lot-del-btn" title="차수 삭제" onclick="deleteLot(\'' + esc(name) + '\',\'' + codeAttr + '\',\'' + chaAttr + '\')">&times;</button>'
+          + (lot._merged ? '<span class="compat-tag">호환</span>' : '')
+          + '<span class="stack-sub">입고 <span class="indate-cell"' + editAttr + ' data-sheet="' + esc(name) + '" data-code="' + codeAttr + '" data-cha="' + chaAttr + '">' + clean(lot.inDate) + '</span></span>'
+        + '</td>'
+        + '<td class="compat-cell" onclick="openCompatModal(\'' + esc(name) + '\',\'' + codeAttr + '\',\'' + chaAttr + '\')" title="클릭해서 ' + (canEditCompat ? '보기/수정' : '보기') + '">'
+          // ★ 저장 키는 항상 clean()된 code/cha로 만들어지는데(openCompatModal/saveCompatModal
+          //   참고), 여기서만 원본(줄바꿈·공백 안 지워진) prod.code/lot.cha로 조회해서 못 찾는
+          //   경우가 있었다 — 품번에 줄바꿈/앞뒤공백이 섞여있으면 저장은 되는데 화면엔 영영
+          //   안 보여서 "저장이 안 된다"로 보였다. 저장 때와 똑같이 clean()된 code/cha로 조회.
+          + ((n => n ? '<span class="compat-text">' + n + '</span>' : '<span class="compat-cell-empty">-</span>')(esc(_compatNotes[name + '__' + code + '__' + cha] || '')))
+          + '</td>'
+        + '<td class="stack-cell spec-cell"><span class="stack-top spec-cell-edit"' + editAttr + ' data-sheet="' + esc(name) + '" data-code="' + codeAttr + '" data-cha="' + chaAttr + '">' + (spec || '-') + '</span>'
+          + '<span class="stack-sub">(<span class="heibei-cell"' + editAttr + ' data-sheet="' + esc(name) + '" data-code="' + codeAttr + '" data-cha="' + chaAttr + '">' + (heibeiNum ? (Math.round(heibeiNum*1000)/1000) : '') + '</span>)</span>'
+        + '</td>'
+        + '<td class="num box-cell"' + boxEditAttr + ' data-sheet="' + esc(name) + '" data-code="' + codeAttr + '" data-cha="' + chaAttr + '" data-code-label="' + (code + ' · ' + cha).replace(/"/g,'&quot;') + '">' + curBox + '</td>'
+        + '<td class="num py-cell">' + curPy.toFixed(2) + '</td>'
+        + '<td class="resv-cell">'
+          + '<div class="resv-slots only-ship">' + slotsHtml(lot.ship, 'ship', name, prod.code, lot.cha || '-', lot.heibei) + '</div>'
+          + '<div class="resv-slots only-resv" data-sheet="' + esc(name) + '" data-code="' + codeAttr + '" data-cha="' + chaAttr + '">' + slotsHtml(lot.resv, 'resv', name, prod.code, lot.cha || '-', lot.heibei) + '</div>'
+        + '</td>'
+        + '<td class="num final-cell' + (finalBox < 0 ? ' neg' : '') + '">' + finalBox + '</td>'
+        + '<td class="num final-cell' + (finalPy < 0 ? ' neg' : '') + '">' + finalPy.toFixed(2) + '</td>'
+        + '</tr>'
+      );
+    });
+  });
+  tbody.innerHTML = rowsHtml.length ? rowsHtml.join('') : (
+    '<tr><td colspan="9" style="text-align:center;padding:40px;color:#999;">'
+    + (sheet ? '등록된 품번이 없습니다. 편집모드에서 "+ 새 품번"으로 등록해보세요.' : '시트가 없습니다. 아래 "＋"로 새 시트를 먼저 만들어보세요.')
+    + '</td></tr>'
+  );
+  fitCompatCells();
+  bindBoxCellEvents();
+  bindHeibeiCellEvents();
+  bindChaCellEvents();
+  bindLotFieldCellEvents('.indate-cell', 'inDate', '입고일자', '');
+  bindLotFieldCellEvents('.spec-cell-edit', 'spec', '규격', '-');
+  bindSlotFieldEvents('.slot-co-edit', 'co', false);
+  bindSlotFieldEvents('.slot-box-edit', 'box', true);
+  bindSlotFieldEvents('.slot-dt-edit', 'date', false);
+  updateEditUI();
+
+  const banner = document.getElementById('shortageBanner');
+  if (shortages.length) {
+    const kindLabel = currentMode === 'realtime' ? '출고' : '예약';
+    banner.style.display = 'block';
+    banner.textContent = '⚠ ' + kindLabel + ' 반영 후 재고부족 ' + shortages.length + '건 — ' + shortages.join(', ');
+  } else {
+    banner.style.display = 'none';
+  }
+}
+
+// ★ 품번탭(시트탭) 순서는 사용자마다 다르게 기억한다 — 로그인 사용자 ID별로 localStorage에
+//   저장. ERP 안에 iframe으로 들어갈 때는 부모 창이 postMessage로 로그인한 사용자 ID를
+//   보내주고, 그게 오기 전(또는 독립 실행형으로 열었을 때)에는 'anon' 키를 임시로 쓴다.
+let _stockUserId = 'anon';
+let canEditStock = false; // 부모(ERP)가 stockBetaInit 때 알려주는 편집권한 — 관리자가 지정한 사람만 true
+let canEditCompat = false; // 호환여부 칸 편집권한 — 관리자 또는 별도 지정된 사람(예: 김진재)만 true
+let _compatNotes = {}; // { "시트명__품번__차수": "텍스트" } — 재고현황(예약/실시간) 전용, 바람외/장기재고엔 없음
+let _incomingNotice = { leftRows: [], rightRows: [], leftLabel: '' }; // 입고현황 문구(인쇄 첫 페이지 제목 좌/우) — 월과 무관, 마지막 저장값 하나만 유지
+// 이 화면은 원래 :root에 브랜드색을 하드코딩해뒀었는데, ERP 본체의 "내 설정 > 테마 색상"과
+// 이름이 같은 변수(--brand 등)는 부모가 보내주는 값으로 덮어써서 테마를 따라가게 한다.
+// 상태색(성공/위험/경고)은 테마와 무관하게 항상 같은 의미여야 하므로 건드리지 않는다.
+function _applyThemeVars(vars) {
+  Object.keys(vars || {}).forEach(k => document.documentElement.style.setProperty(k, vars[k]));
+}
+let _productOrderLoadFailed = false; // (2026-11-20) 순서 문서 읽기 실패 시 true — 저장 차단
+// ★ (2026-11-20) 화면·인쇄·순서저장이 모두 쓰는 품번 정렬 — 저장된 순서(없는 품번은 숫자순으로 뒤에).
+//   예전엔 드래그/신규삽입이 DB 원래 순서(숫자순)에서 한 칸만 옮겨 전체를 저장해서, 앱을 다시 켠 뒤
+//   품번 하나를 옮기면 전에 맞춰둔 나머지 순서가 전부 숫자순으로 돌아갔다.
+function _sortedProductsOf(sheetName){
+  const sheet = DB[sheetName];
+  const savedOrder = _productOrderMap[sheetName] || [];
+  const pos = code => { let i = savedOrder.indexOf(code); if (i === -1) i = savedOrder.findIndex(c => _eq(c, code)); return i; };
+  return ((sheet && sheet.products) || []).slice().sort((a, b) => {
+    const ia = pos(a.code), ib = pos(b.code);
+    if (ia === -1 && ib === -1) return _codeSortKey(a.code) - _codeSortKey(b.code);
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+}
+// 내부 배열(sheet.products)을 화면 순서로 맞춘다 — 순서를 바꾸고 저장하기 전에 반드시 호출.
+function _syncProductsToDisplayOrder(sheetName){
+  const sheet = DB[sheetName];
+  if (!sheet || !sheet.products) return;
+  const sorted = _sortedProductsOf(sheetName);
+  sheet.products.splice(0, sheet.products.length, ...sorted);
+}
+let _productOrderMap = {}; // { sheetName: [code, code, ...] } — 품번을 드래그로 순서 바꾼 결과, 파이어스토어에 저장
+// 차수명 안의 숫자만 뽑아서 정렬 기준으로 쓴다("1차"→1, "10차"→10 — 한글 섞여도 숫자 크기로 비교).
+// 숫자가 아예 없으면 맨 뒤로 보낸다.
+function _chaSortKey(cha){
+  const m = String(cha || '').match(/\d+/);
+  return m ? parseInt(m[0], 10) : 999999;
+}
+// 품번 안의 숫자만 뽑아서 기본 정렬 기준으로 쓴다("A1702화이트빈"→1702) — 드래그로 순서를
+// 직접 바꾼 적 없는 품번들은 항상 이 숫자 순서로 보인다.
+function _codeSortKey(code){
+  const m = String(code || '').match(/\d+/);
+  return m ? parseInt(m[0], 10) : Number.MAX_SAFE_INTEGER;
+}
+function _tabOrderKey(){ return 'stockTabOrder_' + _stockUserId; }
+function _loadTabOrder(allNames){
+  let saved = [];
+  try { saved = JSON.parse(localStorage.getItem(_tabOrderKey()) || '[]'); } catch(e) { saved = []; }
+  const kept = saved.filter(n => allNames.includes(n));
+  const rest = allNames.filter(n => !kept.includes(n));
+  return kept.concat(rest);
+}
+function _saveTabOrder(wrap){
+  const order = [...wrap.children].map(t => t.dataset.sheet);
+  try { localStorage.setItem(_tabOrderKey(), JSON.stringify(order)); } catch(e) {}
+}
+// 시트(탭) 삭제 — 이번 달과 이후 달의 데이터만 지운다(지난 달 기록은 그대로 유지).
+// 되돌릴 수 없는 큰 작업이라 확인을 두 번 받는다.
+function deleteSheet(sheetName){
+  const isMain = currentDomain === 'main';
+  const warnMsg = isMain
+    ? '"' + sheetName + '" 시트를 삭제할까요?\n(이번 달과 이후 달의 데이터만 삭제되고, 지난 달 기록은 그대로 유지됩니다.)'
+    : '"' + sheetName + '" 시트를 삭제할까요?\n(이 시트에 등록된 모든 품번·차수가 삭제됩니다.)';
+  showConfirm(warnMsg, () => {
+    showConfirm('정말 삭제할까요? 되돌릴 수 없습니다.', () => {
+      const action = isMain ? 'deleteSheet' : 'deleteExtraSheet';
+      const payload = isMain ? { sheetName } : { domain: currentDomain, sheetName };
+      _parentRequest(action, payload).then(() => {
+        delete DB[sheetName];
+        delete _productOrderMap[sheetName];
+        if (currentSheet === sheetName) currentSheet = Object.keys(DB)[0] || '';
+        showToast('"' + sheetName + '" 시트 삭제됨');
+        buildSheetTabs();
+        renderSheet(currentSheet);
+      }).catch(err => showToast('⚠ 삭제 실패: ' + err.message));
+    });
+  });
+}
+// 새 시트(탭) 추가 — 품번을 하나도 안 넣은 빈 시트는 파이어스토어에 아무 문서도 없어서
+// 새로고침하면 사라진다. 품번추가로 첫 품번/차수를 넣는 순간부터 그 LOT 문서가 생기면서
+// 정식으로 유지된다.
+function openNewSheetModal(){
+  document.getElementById('newSheetNameInput').value = '';
+  document.getElementById('newSheetModal').classList.add('open');
+}
+function closeNewSheetModal(){ document.getElementById('newSheetModal').classList.remove('open'); }
+// ── 시트(탭) 이름 수정 — 편집모드에서 각 탭의 ✎ 버튼으로 진입 ──
+let _renameSheetTarget = null;
+function openRenameSheetModal(name){
+  _renameSheetTarget = name;
+  document.getElementById('renameSheetNameInput').value = name;
+  document.getElementById('renameSheetModal').classList.add('open');
+}
+function closeRenameSheetModal(){
+  document.getElementById('renameSheetModal').classList.remove('open');
+  _renameSheetTarget = null;
+}
+function confirmRenameSheet(){
+  const oldName = _renameSheetTarget;
+  const newName = document.getElementById('renameSheetNameInput').value.trim();
+  if (!oldName) return;
+  if (!newName) { showAlert('시트 이름을 입력해주세요.'); return; }
+  if (newName === oldName) { closeRenameSheetModal(); return; }
+  if (DB[newName]) { showAlert('이미 있는 시트 이름입니다.'); return; }
+  const action = currentDomain === 'main' ? 'renameSheet' : 'renameExtraSheet';
+  const payload = currentDomain === 'main' ? { oldName, newName } : { domain: currentDomain, oldName, newName };
+  _parentRequest(action, payload).then(() => {
+    DB[newName] = DB[oldName];
+    delete DB[oldName];
+    if (_productOrderMap[oldName]) {
+      _productOrderMap[newName] = _productOrderMap[oldName];
+      delete _productOrderMap[oldName];
+      _persistProductOrder(newName, _productOrderMap[newName]);
+    }
+    Object.keys(_compatNotes).forEach(key => {
+      if (key.indexOf(oldName + '__') === 0) {
+        const newKey = newName + '__' + key.slice((oldName + '__').length);
+        _compatNotes[newKey] = _compatNotes[key];
+        delete _compatNotes[key];
+      }
+    });
+    closeRenameSheetModal();
+    buildSheetTabs();
+    // buildSheetTabs()가 currentSheet를 탭 순서상 첫번째로 되돌리므로(신규 시트 추가 때와
+    // 동일한 패턴), 방금 이름 바꾼 시트를 명시적으로 다시 지정해서 그 화면에 그대로 머문다.
+    renderSheet(newName);
+    showToast('"' + oldName + '" → "' + newName + '"(으)로 수정됨');
+  }).catch(err => showToast('⚠ 이름 수정 실패: ' + err.message));
+}
+// ── 품번(코드) 이름 수정 — 각 품번의 "수정" 버튼(편집모드)으로 진입 ──
+let _renameProductTarget = null; // { sheetName, code }
+function openRenameProductModal(sheetName, code){
+  _renameProductTarget = { sheetName, code };
+  document.getElementById('renameProductCodeInput').value = code;
+  document.getElementById('renameProductModal').classList.add('open');
+}
+function closeRenameProductModal(){
+  document.getElementById('renameProductModal').classList.remove('open');
+  _renameProductTarget = null;
+}
+function confirmRenameProduct(){
+  const target = _renameProductTarget;
+  if (!target) return;
+  const sheetName = target.sheetName, oldCode = target.code;
+  const newCode = document.getElementById('renameProductCodeInput').value.trim();
+  if (!newCode) { showAlert('품번을 입력해주세요.'); return; }
+  if (newCode === oldCode) { closeRenameProductModal(); return; }
+  const sheet = DB[sheetName];
+  if (!sheet) return;
+  if (sheet.products.some(p => _eq(p.code, newCode))) { showAlert('이미 있는 품번입니다.'); return; }
+  // ★ 버튼에 박힌 oldCode는 clean()으로 정리된 값이라, 저장값에 줄바꿈/앞뒤공백이 섞인 품번은
+  //   서버에서 code == oldCode 로 한 건도 못 찾고 '수정됨'만 뜨던 문제 → 실제 저장된 품번(realCode)으로 보낸다.
+  const prod = sheet.products.find(p => _eq(p.code, oldCode));
+  if (!prod) { showAlert('품번을 찾지 못했습니다. 새로고침 후 다시 시도해주세요.'); return; }
+  const realCode = prod.code;
+  const action = currentDomain === 'main' ? 'renameProduct' : 'renameExtraProduct';
+  const payload = currentDomain === 'main'
+    ? { sheetName, oldCode: realCode, newCode, noteOldCode: oldCode }
+    : { domain: currentDomain, sheetName, oldCode: realCode, newCode };
+  _parentRequest(action, payload).then((r) => {
+    if (!r || !r.renamed) { showToast('⚠ 품번 수정 실패: 저장된 품번을 찾지 못했습니다(변경 0건). 새로고침 후 다시 시도해주세요.'); return; }
+    prod.code = newCode;
+    if (_productOrderMap[sheetName]) {
+      _productOrderMap[sheetName] = _productOrderMap[sheetName].map(c => _eq(c, oldCode) ? newCode : c);
+      _persistProductOrder(sheetName, _productOrderMap[sheetName]);
+    }
+    const oldPrefix = sheetName + '__' + oldCode + '__', newPrefix = sheetName + '__' + newCode + '__';
+    Object.keys(_compatNotes).forEach(key => {
+      if (key.indexOf(oldPrefix) === 0) {
+        const newKey = newPrefix + key.slice(oldPrefix.length);
+        _compatNotes[newKey] = _compatNotes[key];
+        delete _compatNotes[key];
+      }
+    });
+    closeRenameProductModal();
+    renderSheet(currentSheet);
+    showToast('"' + oldCode + '" → "' + newCode + '"(으)로 수정됨');
+    logHistory('<span class="h-code">[' + oldCode + ']</span><span class="h-change">품번 이름 수정 → ' + newCode + '</span>');
+  }).catch(err => showToast('⚠ 품번 수정 실패: ' + err.message));
+}
+// ── 호환여부(차수당 1칸, 김진재 대리만 수정 가능) ──
+let _compatModalTarget = null; // { sheetName, code, cha }
+function openCompatModal(sheetName, code, cha){
+  _compatModalTarget = { sheetName, code, cha };
+  const key = sheetName + '__' + code + '__' + (cha || '-');
+  document.getElementById('compatModalTitle').textContent = '호환여부 — ' + code + ' · ' + (cha || '-');
+  const ta = document.getElementById('compatModalText');
+  ta.value = _compatNotes[key] || '';
+  ta.readOnly = !canEditCompat;
+  document.getElementById('compatModalSaveBtn').style.display = canEditCompat ? '' : 'none';
+  document.getElementById('compatModalReadonlyHint').style.display = canEditCompat ? 'none' : 'block';
+  document.getElementById('compatModal').classList.add('open');
+}
+function closeCompatModal(){ document.getElementById('compatModal').classList.remove('open'); _compatModalTarget = null; }
+// ── 호환여부 칸 글씨 크기 자동 맞춤 ──
+// 입력창과 표의 칸 폭이 달라 줄바꿈 위치가 달라 보였다 — 엔터로 나눈 각 줄이 칸 폭에 들어가도록
+// 글씨를 11.5px에서 최소 8.5px까지 줄인다. 최소 크기로도 넘치는 줄만 단어 단위로 줄바꿈된다.
+// (offsetWidth/clientWidth는 핀치줌 transform 영향을 안 받아서 확대/축소 중에도 그대로 맞는다)
+function fitCompatCells(){
+  const COMPAT_FONT_MAX = 11.5, COMPAT_FONT_MIN = 8.5;
+  const els = Array.from(document.querySelectorAll('#stockTable .compat-text'));
+  if (!els.length) return;
+  // 쓰기 → 읽기 → 쓰기를 한 번씩만 해서 행이 많아도 레이아웃 계산이 반복되지 않게 한다
+  els.forEach(el => { el.style.fontSize = COMPAT_FONT_MAX + 'px'; el.style.whiteSpace = 'pre'; });
+  const sizes = els.map(el => {
+    const cell = el.parentElement, cs = getComputedStyle(cell);
+    const avail = cell.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const w = el.offsetWidth;
+    if (avail <= 0 || w <= avail) return COMPAT_FONT_MAX;
+    return Math.max(COMPAT_FONT_MIN, Math.floor(COMPAT_FONT_MAX * avail / w * 10) / 10);
+  });
+  els.forEach((el, i) => { el.style.fontSize = sizes[i] + 'px'; el.style.whiteSpace = ''; });
+}
+// 칸 폭이 바뀌면(창 크기 변경, 탭이 가려졌다 다시 보일 때 등) 다시 맞춘다
+(function(){
+  const table = document.getElementById('stockTable');
+  if (!table || typeof ResizeObserver !== 'function') return;
+  let lastW = -1, raf = 0;
+  new ResizeObserver(entries => {
+    const w = Math.round(entries[0].contentRect.width);
+    if (w === lastW) return;
+    lastW = w;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(fitCompatCells);
+  }).observe(table);
+})();
+function saveCompatModal(){
+  if (!_compatModalTarget || !canEditCompat) return;
+  const { sheetName, code, cha } = _compatModalTarget;
+  const key = sheetName + '__' + code + '__' + (cha || '-');
+  const text = document.getElementById('compatModalText').value;
+  _compatNotes[key] = text;
+  _parentRequest('saveCompatNote', { key, text }).then(() => {
+    closeCompatModal();
+    renderSheet(currentSheet);
+    showToast('호환여부 저장됨');
+  }).catch(err => showToast('⚠ 저장 실패: ' + err.message));
+}
+function confirmNewSheet(){
+  const name = document.getElementById('newSheetNameInput').value.trim();
+  if (!name) { showAlert('시트 이름을 입력해주세요.'); return; }
+  if (DB[name]) { showAlert('이미 있는 시트 이름입니다.'); return; }
+  DB[name] = { products: [] };
+  closeNewSheetModal();
+  buildSheetTabs();
+  renderSheet(name);
+  showToast('"' + name + '" 시트 추가됨');
+}
+function buildSheetTabs(){
+  const wrap = document.getElementById('sheetTabs');
+  const orderedNames = _loadTabOrder(Object.keys(DB));
+  if (orderedNames.length) currentSheet = orderedNames[0];
+  wrap.innerHTML = orderedNames.map(name =>
+    '<div class="sheet-tab" draggable="true" data-sheet="' + name.replace(/"/g,'&quot;') + '">' + clean(name)
+    + '<button class="sheet-tab-edit edit-only" title="시트 이름 수정" onclick="event.stopPropagation();openRenameSheetModal(\'' + esc(name) + '\')">✎</button>'
+    + '<button class="sheet-tab-del edit-only" title="시트 삭제" onclick="event.stopPropagation();deleteSheet(\'' + esc(name) + '\')">&times;</button>'
+    + '</div>'
+  ).join('') + '<button class="sheet-tab-add edit-only" title="새 시트 추가" onclick="openNewSheetModal()">＋</button>';
+  let dragEl = null;
+  wrap.querySelectorAll('.sheet-tab').forEach(tab => {
+    tab.addEventListener('click', () => renderSheet(tab.dataset.sheet));
+    tab.addEventListener('dragstart', () => { dragEl = tab; tab.classList.add('dragging'); });
+    tab.addEventListener('dragend', () => {
+      tab.classList.remove('dragging');
+      wrap.querySelectorAll('.sheet-tab').forEach(t => { t.classList.remove('drag-over-left','drag-over-right'); delete t.dataset.dropAfter; });
+    });
+    tab.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      if (tab === dragEl) return;
+      wrap.querySelectorAll('.sheet-tab').forEach(t => t.classList.remove('drag-over-left','drag-over-right'));
+      // ★ from/to 인덱스만 비교하던 이전 방식은 마우스가 그 탭의 왼쪽/오른쪽 중 어디에
+      //   있는지와 상관없이 항상 같은 쪽으로 붙어서, 앞뒤 구분이 안 되는 것처럼 느껴졌다 —
+      //   마우스가 그 탭의 왼쪽 절반이면 앞에, 오른쪽 절반이면 뒤에 꽂히도록 위치 기준으로 판단.
+      const rect = tab.getBoundingClientRect();
+      const isAfter = (e.clientX - rect.left) > rect.width / 2;
+      tab.classList.add(isAfter ? 'drag-over-right' : 'drag-over-left');
+      tab.dataset.dropAfter = isAfter ? '1' : '0';
+    });
+    tab.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (!dragEl || tab === dragEl) return;
+      if (tab.dataset.dropAfter === '1') tab.after(dragEl); else tab.before(dragEl);
+      wrap.querySelectorAll('.sheet-tab').forEach(t => { t.classList.remove('drag-over-left','drag-over-right'); delete t.dataset.dropAfter; });
+      _saveTabOrder(wrap);
+    });
+  });
+}
+// ── 부모(ERP)와의 파이어스토어 브릿지 ──
+// 이 페이지는 iframe(srcdoc)으로 완전히 격리돼 있어서 파이어스토어에 직접 못 붙는다 —
+// 그래서 부모에게 postMessage로 요청하면 부모가 대신 읽고 쓴 뒤 결과를 돌려준다.
+let _stockBetaReqSeq = 0;
+const _stockBetaPending = {};
+// ★ (2026-11-20) 편집 중 변경은 즉시 서버에 저장된다 — [편집 완료] 때 진행 중인 저장이 끝난 뒤
+//   서버에서 다시 불러오려고, 읽기(get*)가 아닌 요청을 추적한다.
+const _stockWritesInFlight = new Set();
+async function _waitWritesIdle(maxMs){
+  const until = Date.now() + (maxMs || 20000);
+  while (_stockWritesInFlight.size && Date.now() < until) {
+    await Promise.race([Promise.allSettled(Array.from(_stockWritesInFlight)), new Promise(r => setTimeout(r, 500))]);
+  }
+}
+function _parentRequest(action, payload, timeoutMs){
+  const p = _parentRequestRaw(action, payload, timeoutMs);
+  if (!/^get/.test(String(action))) {
+    _stockWritesInFlight.add(p);
+    const done = () => _stockWritesInFlight.delete(p);
+    p.then(done, done);
+  }
+  return p;
+}
+function _parentRequestRaw(action, payload, timeoutMs){
+  return new Promise((resolve, reject) => {
+    const reqId = 'r' + (++_stockBetaReqSeq) + '_' + Date.now();
+    _stockBetaPending[reqId] = { resolve, reject };
+    try {
+      window.parent.postMessage({ type: 'stockBetaRequest', reqId, action, payload }, '*');
+    } catch(e) { delete _stockBetaPending[reqId]; reject(e); return; }
+    setTimeout(() => {
+      if (_stockBetaPending[reqId]) { delete _stockBetaPending[reqId]; reject(new Error('응답 시간 초과')); }
+    }, timeoutMs || 20000);
+  });
+}
+function _persistLot(sheetName, code, lot){
+  const action = currentDomain === 'main' ? 'saveLot' : 'saveExtraLot';
+  const extra = currentDomain === 'main' ? { month: currentMonth } : { domain: currentDomain };
+  _parentRequest(action, Object.assign({
+    sheetName, code, cha: lot.cha, inDate: lot.inDate, spec: lot.spec, heibei: lot.heibei,
+    box: lot.box, py: lot.py, ship: lot.ship || [], resv: lot.resv || [], _merged: !!lot._merged,
+  }, extra)).then(() => { flashSaveIndicator(); }).catch(err => showToast('⚠ 저장 실패(다시 시도 필요): ' + err.message));
+}
+function _persistDeleteLot(sheetName, code, cha){
+  const action = currentDomain === 'main' ? 'deleteLot' : 'deleteExtraLot';
+  const extra = currentDomain === 'main' ? { month: currentMonth } : { domain: currentDomain };
+  _parentRequest(action, Object.assign({ sheetName, code, cha }, extra))
+    .catch(err => showToast('⚠ 삭제 반영 실패(다시 시도 필요): ' + err.message));
+}
+// _reorderProducts/submitNewProduct의 saveProductOrder 호출을 도메인에 맞게 대신 보내준다.
+function _persistProductOrder(sheetName, order){
+  // ★ (2026-11-20) 저장된 순서를 못 불러온 상태(화면이 숫자순)에서 저장하면 실무자가 맞춰둔 순서가
+  //   숫자순으로 덮어써진다 — 이 상태에선 아예 저장하지 않는다.
+  if (_productOrderLoadFailed) return Promise.reject(new Error('품번 순서를 불러오지 못한 상태라 저장하지 않았습니다. 새로고침 후 다시 해주세요'));
+  const action = currentDomain === 'main' ? 'saveProductOrder' : 'saveExtraProductOrder';
+  const payload = currentDomain === 'main' ? { sheetName, order } : { domain: currentDomain, sheetName, order };
+  return _parentRequest(action, payload);
+}
+// 만약을 대비한 백업용 다운로드 — 현재 화면에 있는 전체 데이터(모든 탭·품번·차수·예약)를
+// CSV로 통째로 내려받는다. 서버 없이 브라우저 안에서 바로 파일로 만든다.
+function _csvEscape(v){
+  const s = String(v == null ? '' : v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+function _buildStockBetaCsvString(db){
+  const header = ['시트','품번','차수','입고일자','규격','헤베수','BOX','평','예약목록'];
+  const rows = [header];
+  Object.keys(db).forEach(sheetName => {
+    (db[sheetName].products || []).forEach(prod => {
+      (prod.lots || []).forEach(lot => {
+        const resvText = (lot.resv || []).map(r => clean(r.co) + '(' + (r.box===''?'-':r.box) + 'BOX/' + clean(r.date) + ')').join('; ');
+        rows.push([sheetName, prod.code, lot.cha, lot.inDate, lot.spec, lot.heibei, lot.box, lot.py, resvText]);
+      });
+    });
+  });
+  return '﻿' + rows.map(r => r.map(_csvEscape).join(',')).join('\r\n');
+}
+function _downloadCsvString(csv, monthLabel){
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const ts = new Date();
+  const stamp = ts.getFullYear() + String(ts.getMonth()+1).padStart(2,'0') + String(ts.getDate()).padStart(2,'0') + '_' + String(ts.getHours()).padStart(2,'0') + String(ts.getMinutes()).padStart(2,'0');
+  const _csvName = '재고현황_BETA_백업_' + (monthLabel ? monthLabel + '_' : '') + stamp + '.csv';
+  // 안드로이드 앱이면 부모의 공통 저장 함수로(다운로드 폴더) — blob <a download>는 앱 WebView에서 무시됨
+  try {
+    const P = window.parent;
+    if (P && P !== window && typeof P.appIsNativeApp === 'function' && P.appIsNativeApp()) {
+      URL.revokeObjectURL(url);
+      P.appSaveBlobNative(blob, _csvName).catch(e => console.warn('native save', e));
+      return;
+    }
+  } catch (e) {}
+  a.href = url;
+  a.download = _csvName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+// CSV 내보내기는 관리자 페이지의 "데이터 내보내기" 카드에서 stockBetaExportRequest
+// postMessage로 요청한다(아래 message 리스너 참고) — 이 화면 자체에는 내보내기 버튼이 없다.
+// 부모가 준비되면(로그인 사용자 ID와 함께) 실제 데이터를 요청해서 채운다 — 그 전까지는
+// 화면에 아무 데이터도 없다(더 이상 고정된 8월 스냅샷을 안 씀).
+window.addEventListener('message', (e) => {
+  const data = e.data;
+  if (!data) return;
+  if (data.type === 'stockBetaResponse') {
+    const p = _stockBetaPending[data.reqId];
+    if (!p) return;
+    delete _stockBetaPending[data.reqId];
+    if (data.ok) p.resolve(data.result); else p.reject(new Error((data.result && data.result.message) || '요청 실패'));
+    return;
+  }
+  if (data.type === 'stockBetaThemeUpdate' && data.themeVars) {
+    _applyThemeVars(data.themeVars);
+    return;
+  }
+  if (data.type === 'stockBetaInit' && data.userId) {
+    _stockUserId = data.userId;
+    canEditStock = !!data.canEdit;
+    canEditCompat = !!data.canEditCompat;
+    if (data.themeVars) _applyThemeVars(data.themeVars);
+    document.getElementById('btnEdit').style.display = canEditStock ? '' : 'none';
+    // 이 iframe은 탭 재진입/새로고침 때마다 완전히 새로 만들어져서 currentDomain이
+    // 매번 기본값 'main'으로 초기화된다 — 그래서 바람외재고/장기재고를 보던 중 새로고침하면
+    // 갑자기 일반 재고현황이 떠 보이는 문제가 있었다. 마지막으로 보던 도메인/모드를
+    // sessionStorage(같은 탭 안에서는 새로고침해도 유지됨)에 기억해뒀다가 그대로 복원한다.
+    const savedDomain = sessionStorage.getItem('stockBetaDomain') || 'main';
+    const savedMode = sessionStorage.getItem('stockBetaMode') || 'resv';
+    // ★ 2026-11-26 ERP를 새로고침했고 새로고침 직전 화면이 재고현황이었으면, 보던 시트·월·스크롤까지
+    //   되살린다(새로고침 후 첫 로딩 1회만 — 탭을 그냥 다시 들어온 경우는 기존 동작 그대로).
+    try {
+      const pw = window.parent;
+      if (pw && pw !== window && pw._erpIsReload && pw._erpReloadTab === 'stockBetaTab' && !pw._erpStockRestored) {
+        pw._erpStockRestored = true;
+        _reloadKeepSheet = sessionStorage.getItem('stockBetaSheet') || '';
+        if (savedDomain === 'main') _initMonth = sessionStorage.getItem('stockBetaMonth') || '';
+        _initScroll = sessionStorage.getItem('stockBetaScroll') || '';
+      }
+    } catch(e) {}
+    currentDomain = null; // selectView가 최초 1회는 무조건 데이터를 불러오도록 강제
+    selectView(savedDomain, savedMode).then(_applyInitScroll);
+  }
+  // 관리자 페이지에서 "월/도메인 지정 내보내기"를 요청 — 화면에 지금 뭘 보고 있는지와
+  // 무관하게 지정된 월(main) 또는 도메인(바람외/장기)의 데이터를 따로 불러와 CSV로 내보낸다.
+  if (data.type === 'stockBetaExportRequest') {
+    (async () => {
+      try {
+        let db, label;
+        if (data.domain === 'main') {
+          db = (await _parentRequest('getSnapshot', { month: data.month })).db || {};
+          label = data.month;
+        } else {
+          db = (await _parentRequest('getExtraSnapshot', { domain: data.domain })).db || {};
+          label = data.domain === 'other' ? '바람외재고' : '장기재고';
+        }
+        _downloadCsvString(_buildStockBetaCsvString(db), label);
+      } catch(e) {
+        showAlert('내보내기 실패: ' + e.message);
+      }
+    })();
+  }
+});
+// 월별 데이터 — 실시간재고 기준재고는 달마다 별도로 쌓이고, 드롭다운으로 어느 달을 볼지
+// 고른다. 실제 달력상 "이번 달"보다 이전 달을 고치면 이후 달들에도 영향이 갈 수 있어서
+// 경고와 함께 선택지를 준다(_maybeConfirmPastMonthEdit 참고).
+let currentMonth = '';
+let _savedMonths = []; // 실제 데이터가 있는 달 목록(마감/이월 대상 달 계산용)
+let _stockLoadedAt = 0; // 이 화면이 마지막으로 데이터를 불러온 시각 — 다른 사람이 그 이후에
+                         // 고쳤는지 확인하는 기준(가벼운 폴링용, 실시간 리스너 아님)
+function refreshStockBetaNow(){
+  const badge = document.getElementById('stockUpdateBadge');
+  if (badge) badge.style.display = 'none';
+  _stockBetaLoadFromFirestore(currentMonth);
+}
+async function _checkStockBetaUpdated(){
+  try {
+    const res = await _parentRequest('getLastUpdated', {});
+    const badge = document.getElementById('stockUpdateBadge');
+    if (badge) badge.style.display = (res.ts && res.ts > _stockLoadedAt) ? '' : 'none';
+  } catch(e) { /* 폴링 실패는 조용히 무시 — 다음 주기에 다시 시도 */ }
+}
+setInterval(_checkStockBetaUpdated, 30000);
+// 편집/저장 버튼 그룹 — 원래 자리는 그대로 두고, 스크롤을 내려서 그 자리가 화면 위로
+// 벗어나면 그때부터 화면에 진짜로 고정(position:fixed)시킨다. position:sticky는 이 버튼의
+// 부모(툴바)가 한 줄짜리로 짧아서, 조금만 스크롤해도 부모째로 화면 밖으로 나가버려
+// 고정 효과가 전혀 안 먹혔다.
+(function initToolbarStick(){
+  const el = document.querySelector('.toolbar-right');
+  if (!el) return;
+  let naturalTop = null;
+  function check(){
+    if (naturalTop === null) {
+      const wasStuck = el.classList.contains('stuck');
+      if (wasStuck) el.classList.remove('stuck');
+      naturalTop = el.getBoundingClientRect().top + window.scrollY;
+      if (wasStuck) el.classList.add('stuck');
+    }
+    el.classList.toggle('stuck', window.scrollY > naturalTop - 14);
+  }
+  window.addEventListener('scroll', check, { passive: true });
+  window.addEventListener('resize', () => { naturalTop = null; check(); });
+  check();
+})();
+// ★ 2026-11-26 새로고침 복원용 — 보던 월/스크롤(위 init에서 채움), 보던 시트·월·스크롤은 계속 기록해둔다.
+let _initMonth = '';
+let _initScroll = '';
+function _applyInitScroll(){
+  const v = _initScroll; _initScroll = '';
+  if (!v) return;
+  const [x, y, tx] = v.split(',').map(n => parseInt(n, 10) || 0);
+  const t0 = Date.now();
+  (function tick(){
+    const se = document.scrollingElement || document.documentElement;
+    if (se.scrollHeight - window.innerHeight >= y - 4 || Date.now() - t0 > 4000) {
+      window.scrollTo(x, y);
+      const ts = document.querySelector('.stock-table-scroll'); if (ts && tx) ts.scrollLeft = tx;
+      return;
+    }
+    setTimeout(tick, 150);
+  })();
+}
+(function(){
+  let pending = false;
+  function save(){
+    pending = false;
+    const ts = document.querySelector('.stock-table-scroll');
+    try { sessionStorage.setItem('stockBetaScroll', Math.round(window.scrollX) + ',' + Math.round(window.scrollY) + ',' + Math.round(ts ? ts.scrollLeft : 0)); } catch(e) {}
+  }
+  function onScroll(){ if (!pending) { pending = true; setTimeout(save, 250); } }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('scroll', e => { if (e.target && e.target.classList && e.target.classList.contains('stock-table-scroll')) onScroll(); }, { passive: true, capture: true });
+})();
+async function _stockBetaLoadFromFirestore(month){
+  if (!month && _initMonth) month = _initMonth;
+  _initMonth = '';
+  try {
+    const res = await _parentRequest('getSnapshot', { month });
+    SHEET_DATA = res.db || {};
+    DB = SHEET_DATA;
+    _productOrderMap = res.productOrder || {};
+    _productOrderLoadFailed = !!res.productOrderFailed;
+    if (_productOrderLoadFailed) showToast('⚠ 품번 순서를 불러오지 못해 숫자순으로 표시 중입니다. 새로고침해 주세요');
+    _compatNotes = res.compatNotes || {};
+    _incomingNotice = res.incomingNotice || { leftRows: [], rightRows: [], leftLabel: '' };
+    renderIncomingBar();
+    currentMonth = month || res.currentRealMonth;
+    try { sessionStorage.setItem('stockBetaMonth', currentMonth); } catch(e) {}
+    _savedMonths = res.savedMonths || [];
+    _stockLoadedAt = Date.now();
+    _renderMonthSelect(res.months || [currentMonth]);
+    // ★ 2026-11-27: buildSheetTabs()가 currentSheet를 첫 탭으로 되돌리므로, 보던 시트는 탭을 그린 뒤 다시 지정
+    //   ([편집 완료] 후 다시 불러오기·새로고침 복원 때 첫 시트로 튀던 문제)
+    const _keepSheet = (_reloadKeepSheet && DB[_reloadKeepSheet]) ? _reloadKeepSheet : '';
+    _reloadKeepSheet = '';
+    updateLastSavedLabel();
+    buildSheetTabs();
+    if (_keepSheet) currentSheet = _keepSheet;
+    else if (!DB[currentSheet]) currentSheet = Object.keys(DB)[0] || '';
+    renderSheet(currentSheet);
+  } catch(e) {
+    const wrap = document.querySelector('.app');
+    if (wrap) wrap.innerHTML = '<div style="padding:60px 20px;text-align:center;color:#c0392b;font-weight:700;">데이터를 불러오지 못했습니다: ' + e.message + '<br><button onclick="location.reload()" style="margin-top:14px;">다시 시도</button></div>';
+  }
+}
+// ── 바람외재고/장기재고 — 월 개념이 없는 별도 재고 영역. 재고현황(예약/실시간)와 완전히
+//   분리된 데이터(stockExtraLots)를 그대로 DB/SHEET_DATA에 얹어서 같은 화면 로직을 재사용한다.
+let currentDomain = 'main'; // 'main' | 'other' | 'longterm'
+async function _loadExtraDomain(domain){
+  try {
+    const res = await _parentRequest('getExtraSnapshot', { domain });
+    SHEET_DATA = res.db || {};
+    DB = SHEET_DATA;
+    _productOrderMap = res.productOrder || {};
+    _productOrderLoadFailed = !!res.productOrderFailed;
+    if (_productOrderLoadFailed) showToast('⚠ 품번 순서를 불러오지 못해 숫자순으로 표시 중입니다. 새로고침해 주세요');
+    _compatNotes = {}; // 호환여부는 재고현황(예약/실시간) 전용 — 바람외/장기재고에선 안 씀
+    _stockLoadedAt = Date.now();
+    // ★ 2026-11-27: buildSheetTabs()가 currentSheet를 첫 탭으로 되돌리므로, 보던 시트는 탭을 그린 뒤 다시 지정
+    //   ([편집 완료] 후 다시 불러오기·새로고침 복원 때 첫 시트로 튀던 문제)
+    const _keepSheet = (_reloadKeepSheet && DB[_reloadKeepSheet]) ? _reloadKeepSheet : '';
+    _reloadKeepSheet = '';
+    updateLastSavedLabel();
+    buildSheetTabs();
+    if (_keepSheet) currentSheet = _keepSheet;
+    else if (!DB[currentSheet]) currentSheet = Object.keys(DB)[0] || '';
+    renderSheet(currentSheet);
+  } catch(e) {
+    const wrap = document.querySelector('.app');
+    if (wrap) wrap.innerHTML = '<div style="padding:60px 20px;text-align:center;color:#c0392b;font-weight:700;">데이터를 불러오지 못했습니다: ' + e.message + '<br><button onclick="location.reload()" style="margin-top:14px;">다시 시도</button></div>';
+  }
+}
+// 상단 버튼 4개(예약재고/실시간재고/바람외재고/장기재고)를 한 줄로 두고 이 함수 하나로
+// 처리한다 — 예약재고↔실시간재고는 같은 "재고현황" 데이터를 보는 방식만 바뀌는 거라 이미
+// 불러온 데이터로 다시 그리기만 하고, 바람외재고/장기재고는 완전히 다른 데이터라 domain이
+// 실제로 바뀔 때만 새로 불러온다.
+async function selectView(domain, mode){
+  const domainChanged = domain !== currentDomain;
+  currentDomain = domain;
+  try {
+    sessionStorage.setItem('stockBetaDomain', domain);
+    if (mode) sessionStorage.setItem('stockBetaMode', mode);
+  } catch(e) {}
+  const isMain = domain === 'main';
+  const monthSel = document.getElementById('stockMonthSelect');
+  if (monthSel) monthSel.style.display = isMain ? '' : 'none';
+  if (domainChanged) {
+    if (isMain) await _stockBetaLoadFromFirestore();
+    // 예약/실시간 구분 없이 항상 "실시간재고" 계산 방식(출고만 차감)으로 통일해서 보여준다.
+    else await _loadExtraDomain(domain);
+  }
+  applyMode(isMain ? mode : 'realtime');
+  if (!isMain) {
+    document.getElementById('tabResv').classList.remove('active');
+    document.getElementById('tabRealtime').classList.remove('active');
+  }
+  document.querySelectorAll('.domain-tab').forEach(btn => btn.classList.toggle('active', !isMain && btn.dataset.domain === domain));
+}
+// ★ "오늘이 몇 월인지"는 스냅샷 불러온 시점에 캐싱해두지 않고 호출할 때마다 실제 기기
+//   날짜로 다시 계산한다 — 캐싱해두면 자정을 넘겨 달이 바뀌어도(예: 8/31 밤부터 계속
+//   열어둔 탭) 예전 달을 "이번달"로 계속 착각해서, 지난달 취급을 못 받은 편집이 캐스케이드
+//   (이번달만/이후달까지) 팝업 없이 조용히 넘어가는 문제가 있었다.
+function _todayRealMonth(){
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+function _renderMonthSelect(months){
+  const sel = document.getElementById('stockMonthSelect');
+  if (!sel) return;
+  const realMonth = _todayRealMonth();
+  sel.innerHTML = months.map(m => '<option value="' + m + '"' + (m === currentMonth ? ' selected' : '') + '>' + m.replace('-', '년 ') + '월' + (m === realMonth ? ' (이번달)' : '') + '</option>').join('');
+}
+function onStockMonthChange(){
+  const sel = document.getElementById('stockMonthSelect');
+  if (sel) _stockBetaLoadFromFirestore(sel.value);
+}
+
+// 실시간재고/예약재고 — 가운데 칸(출고현황/예약현황)과 오른쪽 끝 반영후 BOX·평이 어느
+// 기준으로 계산되는지만 바뀐다. 왼쪽 차감전 현재고는 항상 그대로.
+let currentMode = 'resv';
+function applyMode(mode){
+  currentMode = mode;
+  document.getElementById('tabRealtime').classList.toggle('active', mode==='realtime');
+  document.getElementById('tabResv').classList.toggle('active', mode==='resv');
+  const wrap = document.getElementById('stockTableWrap');
+  wrap.classList.toggle('mode-realtime', mode==='realtime');
+  wrap.classList.toggle('mode-resv', mode==='resv');
+  const capText = '(반영후)';
+  document.getElementById('modeCapBox').textContent = capText;
+  document.getElementById('modeCapPy').textContent = capText;
+  renderSheet(currentSheet);
+}
+
+// ── 편집모드 on/off + 저장/취소 ──
+function updateEditUI(){
+  document.getElementById('stockTableWrap').classList.toggle('editing', editMode);
+  document.getElementById('btnEdit').style.display = (canEditStock && !editMode) ? '' : 'none';
+  document.getElementById('btnSave').style.display = editMode ? '' : 'none';
+  document.getElementById('btnNewProduct').style.display = editMode ? '' : 'none';
+  document.getElementById('btnMerge').style.display = editMode ? '' : 'none';
+  document.getElementById('btnMonthRollover').style.display = (canEditStock && editMode) ? '' : 'none';
+}
+function deepClone(o){ return JSON.parse(JSON.stringify(o)); }
+function enterEditMode(){
+  if (!canEditStock) return;
+  _confirmNonCurrentMonth(() => {
+    editMode = true;
+    DB = deepClone(SHEET_DATA);
+    renderSheet(currentSheet);
+  });
+}
+// ── 현재월이 아닌 달(지난달/다음달 전부) 수정 경고 ──
+// 월 선택이 이번 달(실제 기기 날짜 기준)이 아니면, 편집모드 진입과 칸 바로수정(차수·입고일·
+// 규격·헤베·BOX) 모두 확인창을 먼저 띄운다. 같은 달을 보는 동안은 한 번만 묻고, 다른 달로
+// 바꾸거나 새로고침하면 다시 묻는다(_monthEditAck에 마지막으로 허락받은 달 하나만 기억).
+let _monthEditAck = '';
+function _needMonthConfirm(){
+  return !!currentMonth && currentMonth !== _todayRealMonth() && _monthEditAck !== currentMonth;
+}
+function _monthKoLabel(m){
+  const a = String(m || '').split('-');
+  return a.length === 2 ? a[0] + '년 ' + parseInt(a[1], 10) + '월' : String(m || '');
+}
+function _confirmNonCurrentMonth(onYes){
+  if (!_needMonthConfirm()) { onYes(); return; }
+  const m = currentMonth;
+  showConfirm('⚠ 현재월이 아닙니다.\n\n지금 보고 계신 화면은 현재 월(' + _monthKoLabel(_todayRealMonth()) + ')이 아닌\n' + _monthKoLabel(m) + ' 데이터입니다.\n\n수정하시겠습니까?', () => { _monthEditAck = m; onYes(); }, '수정');
+}
+// [수정] 누른 뒤 그 칸에 커서를 넣되 맨 끝에 둔다(맨 앞에 두면 숫자 앞에 글자가 붙음)
+function _focusEditableEnd(el){
+  try {
+    el.focus();
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    r.collapse(false);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(r);
+  } catch(_) {}
+}
+(function initMonthEditGuard(){
+  const wrap = document.getElementById('stockTableWrap');
+  if (!wrap) return;
+  const editableOf = t => (t && t.closest) ? t.closest('[contenteditable="true"]') : null;
+  // 칸을 누르는 순간(포커스 전에) 먼저 묻고, [수정]을 누르면 그 칸으로 커서를 넣어준다.
+  wrap.addEventListener('mousedown', e => {
+    const el = editableOf(e.target);
+    if (!el || !_needMonthConfirm()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    _confirmNonCurrentMonth(() => _focusEditableEnd(el));
+  }, true);
+  // 키보드(Tab)로 들어오거나 붙여넣기 등 마우스를 안 거친 입력도 실제로 바뀌기 전에 막는다.
+  wrap.addEventListener('beforeinput', e => {
+    const el = editableOf(e.target);
+    if (!el || !_needMonthConfirm()) return;
+    e.preventDefault();
+    _confirmNonCurrentMonth(() => _focusEditableEnd(el));
+  }, true);
+})();
+// ★ (2026-11-20) [저장]/[취소] → [편집 완료] 하나로. 편집 중 바꾼 내용은 이미 바꾸는 즉시 서버에
+//   저장되고 있어서 예전 [취소]는 화면만 옛 값으로 되돌렸다(서버는 그대로 → 그 상태로 또 고치면
+//   옛 값이 서버를 덮어쓸 위험). 편집을 마치면 진행 중인 저장이 끝나길 기다렸다가 서버에서
+//   다시 불러와 화면=서버로 맞춘다.
+let _reloadKeepSheet = '';
+async function saveEdits(){
+  if (!editMode) return;
+  SHEET_DATA = DB;
+  editMode = false;
+  lastSavedAt = new Date();
+  updateLastSavedLabel();
+  renderSheet(currentSheet);
+  showToast('편집 완료 — 최신 데이터로 다시 불러오는 중…');
+  flashSaveIndicator();
+  const keepScroll = window.scrollY;
+  await _waitWritesIdle();
+  if (editMode) return; // 기다리는 사이 다시 편집을 시작했으면 건드리지 않는다
+  _reloadKeepSheet = currentSheet;
+  if (currentDomain === 'main') await _stockBetaLoadFromFirestore(currentMonth);
+  else await _loadExtraDomain(currentDomain);
+  try { window.scrollTo(0, keepScroll); } catch(e) {}
+}
+function flashSaveIndicator(){
+  const el = document.getElementById('autoSaveIndicator');
+  if (!el) return;
+  el.style.opacity = '1';
+  clearTimeout(flashSaveIndicator._t);
+  flashSaveIndicator._t = setTimeout(() => { el.style.opacity = '0'; }, 2200);
+}
+// 편집모드가 아니어도 BOX 셀은 바로 고칠 수 있고(blur 즉시 SHEET_DATA에 반영),
+// Ctrl+S는 그걸 "저장했다"고 명확히 확인시켜주는 용도 — 편집모드 중이면 저장/취소가
+// 필요한 구조적 변경(품번/차수 추가삭제, 합치기)까지 함께 확정한다.
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+    e.preventDefault();
+    if (editMode) {
+      saveEdits();
+    } else {
+      lastSavedAt = new Date();
+      updateLastSavedLabel();
+      flashSaveIndicator();
+    }
+  }
+});
+function cancelEdits(){ saveEdits(); } // (2026-11-20) 취소 버튼 제거 — 혹시 남은 호출은 편집 완료와 같게
+function updateLastSavedLabel(){
+  const el = document.getElementById('lastSavedLabel');
+  if (!lastSavedAt) { el.textContent = ''; return; }
+  const d = lastSavedAt;
+  const p2 = n => String(n).padStart(2,'0');
+  el.textContent = '최종 수정반영 ' + (d.getMonth()+1) + '.' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+}
+
+// 재고수치는 엑셀처럼 셀을 바로 클릭해서 고친다(편집모드일 때만) — blur(포커스 이탈) 시점에
+// 화면과 DB(작업용 사본)에 반영되고, 실제 SHEET_DATA에는 "저장"을 눌러야 넘어간다.
+// 네이티브 confirm()/alert()는 이 아티팩트 샌드박스 안에서 안 뜨거나 씹히는 경우가 있어서
+// (예: 편집모드 "취소" 버튼이 눌러도 반응 없던 문제) 직접 만든 모달로 대체한다.
+let _confirmModalCb = null;
+function showConfirm(msg, onYes, okLabel){
+  document.getElementById('confirmModalMsg').textContent = msg;
+  document.getElementById('confirmModalCancelBtn').style.display = '';
+  document.getElementById('confirmModalOkBtn').textContent = okLabel || '확인';
+  _confirmModalCb = onYes;
+  document.getElementById('confirmModal').classList.add('open');
+}
+function showAlert(msg){
+  document.getElementById('confirmModalMsg').textContent = msg;
+  document.getElementById('confirmModalOkBtn').textContent = '확인';
+  document.getElementById('confirmModalCancelBtn').style.display = 'none';
+  _confirmModalCb = null;
+  document.getElementById('confirmModal').classList.add('open');
+}
+
+// "마감/이월" 버튼(편집권한자만 보임) — 자동 실행은 전부 없애고 이 버튼을 명시적으로
+// 눌렀을 때만 부모(ERP)에게 요청해서 앱스스크립트 쪽 manualStockRollover를 호출한다.
+// 시간/자동 조건이 전혀 없고, 다음 달이 이미 있어도 완전히 덮어씌운다(요청에 따라) —
+// 다음 달엔 아직 출고가 있을 수 없고 예약은 매번 최신값으로 다시 복사되는 개념이라 안전하다.
+// ★ 서버(manualStockRollover)는 "가장 최근 달"이 아니라 "오늘 날짜(한국시간)의 달 → 다음 달"로
+//   이월한다 — 확인창도 그 기준으로 실제 대상 달을 보여주고, 말일이 아니면 한 번 더 묻는다.
+//   (2026-09-30 21시에 누군가 눌러서 수기로 맞춰둔 10월 기준재고가 덮어써진 일이 있었음)
+function _seoulToday(){
+  const p = {};
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(new Date()).forEach(x => { p[x.type] = x.value; });
+  return { y: +p.year, m: +p.month, d: +p.day };
+}
+window.openMonthRolloverModal = function(){
+  if (!canEditStock) return;
+  const t = _seoulToday();
+  const thisMonth = t.y + '-' + String(t.m).padStart(2, '0');
+  // ★ 서버와 같은 규칙: 이번 달 데이터가 없으면(말일 이월을 놓친 경우) "가장 최근 지난 달 → 이번 달" 늦은 이월
+  const late = !_savedMonths.includes(thisMonth);
+  const past = _savedMonths.filter(m => m < thisMonth);
+  if (late && !past.length) { showAlert(thisMonth + ' 이전 데이터가 없어서 마감/이월을 진행할 수 없습니다.'); return; }
+  const fromMonth = late ? past[past.length - 1] : thisMonth;
+  const ny = t.m === 12 ? t.y + 1 : t.y;
+  const toMonth = late ? thisMonth : ny + '-' + String(t.m === 12 ? 1 : t.m + 1).padStart(2, '0');
+  const fm = +fromMonth.slice(5), nm = +toMonth.slice(5);
+  const lastDay = new Date(t.y, t.m, 0).getDate();
+  const toExists = _savedMonths.includes(toMonth);
+  const run = async () => {
+    // ★ 서버 이월은 수십 초까지 걸릴 수 있어 20초 기본 대기로는 '응답 시간 초과'가 났다 —
+    //   앱스스크립트 최대 실행시간(6분)까지 기다리고, 그동안 버튼을 막아 중복 실행을 방지한다.
+    const btn = document.getElementById('btnMonthRollover');
+    const btnText = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ 이월 진행 중…'; }
+    showToast(fromMonth + ' → ' + toMonth + ' 마감/이월 진행 중… 끝날 때까지 기다려주세요');
+    try {
+      const data = await _parentRequest('manualStockRollover', {}, 360000);
+      const overwriteNote = data.overwritten ? ' (기존 데이터 덮어씀' + (data.removedCount ? ', 삭제된 품번 ' + data.removedCount + '건 정리' : '') + ')' : '';
+      showAlert(data.fromMonth + ' → ' + data.toMonth + ' 마감/이월 완료 (' + data.count + '건)' + overwriteNote);
+      logHistory('<span class="h-code">[마감/이월]</span><span class="h-change">' + data.fromMonth + ' → ' + data.toMonth + '</span><span class="h-detail">' + data.count + '건' + overwriteNote + '</span>');
+      refreshStockBetaNow();
+    } catch(e) {
+      showAlert('마감/이월 실패: ' + e.message);
+      logHistory('<span class="h-code">[마감/이월]</span><span class="h-change">실패</span><span class="h-detail">' + fromMonth + ' → ' + toMonth + ' · ' + clean(e.message).replace(/[<>]/g, '') + '</span>');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = btnText; }
+    }
+  };
+  const confirmMain = () => showConfirm(
+    (late ? '⚠ ' + nm + '월 데이터가 아직 없어서 늦은 이월로 진행합니다.\n' : '') +
+    fm + '월 "실시간재고 반영후" 값을 기준재고로 삼아 ' + nm + '월(' + toMonth + ') 데이터를 만듭니다.\n' +
+    (late ? '(' + fm + '월 화면에 입력된 출고·반품까지 모두 반영됩니다.)\n' : '(기준은 화면에서 고른 달이 아니라 오늘 날짜의 달입니다.)\n') +
+    '예약현황은 아직 출고 안 된 것 그대로 이월되고, 출고현황은 빈 상태로 새로 시작합니다.\n' +
+    (toExists
+      ? '⚠ ' + nm + '월 데이터가 이미 있습니다. 지금 기준으로 완전히 새로 덮어쓰며, ' + nm + '월에 직접 고친 기준재고·출고 내용은 사라집니다.\n'
+      : '') +
+    '\n계속할까요?',
+    run
+  );
+  if (!late && t.d !== lastDay) {
+    showConfirm(
+      '⚠ 오늘은 ' + t.m + '월 ' + t.d + '일입니다 (' + t.m + '월 말일은 ' + lastDay + '일).\n' +
+      '마감/이월은 보통 말일에 합니다. 지금 진행하면 ' + nm + '월이 미리 만들어집니다' +
+      (toExists ? '(이미 있는 ' + nm + '월은 덮어씀)' : '') + '.\n\n정말 지금 진행할까요?',
+      confirmMain
+    );
+  } else {
+    confirmMain();
+  }
+};
+function _confirmModalResolve(ok){
+  document.getElementById('confirmModal').classList.remove('open');
+  const cb = _confirmModalCb;
+  _confirmModalCb = null;
+  if (ok && cb) cb();
+}
+
+function showToast(msg){
+  const t = document.getElementById('editToast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+// 수정기록은 파이어스토어에 영구 저장 — 누가(이름+직급) 언제 뭘 고쳤는지 기록되고,
+// 수정기록 창을 열 때마다 서버에서 최신 목록을 새로 받아온다(브라우저 새로고침해도 안 사라짐).
+// 검색용으로 구분(입고/출고/반품…)·업체명·자재도 따로 저장 — 값은 화면 문장과 같은
+// _histParse 한 곳에서 뽑는다(옛 기록 검색도 같은 함수로 문장에서 읽어냄). co는 문장만으로
+// 정확히 끊기 어려운 경우가 있어 아는 호출부에서는 직접 넘긴다.
+function logHistory(text, extra){
+  const p = _histParse(Object.assign({ text }, extra || {}));
+  _parentRequest('saveHistory', { text, kind: p.kind, co: p.co, mat: p.mat }).catch(() => {});
+}
+function bindBoxCellEvents(){
+  document.querySelectorAll('.box-cell').forEach(cell => {
+    let before = null;
+    cell.addEventListener('focus', () => { before = parseFloat(cell.textContent); });
+    cell.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak'); return; }
+      if (e.key === 'Enter') { e.preventDefault(); cell.blur(); }
+    });
+    cell.addEventListener('blur', () => {
+      const next = parseFloat(String(cell.textContent).replace(/[^0-9.-]/g,''));
+      if (isNaN(next)) { cell.textContent = before; return; }
+      const found = findLot(cell.dataset.sheet, cell.dataset.code, cell.dataset.cha);
+      if (!found) return;
+      const { lot } = found;
+      const realCode = found.prod.code, realCha = lot.cha;
+      const prevBefore = before;
+      before = null;
+      // ★ "지난 달"인지 여부와 무관하게, 이후 달 데이터가 있으면 항상 그쪽까지 반영한다 —
+      //   마감/이월 버튼으로 다음 달 기준재고를 언제든 다시 맞출 수 있으니, 이번 달이든
+      //   지난 달이든 구분할 이유가 없다고 판단(cascadeAdjust 쪽에서 실제로 이후 달이
+      //   없으면 어차피 아무 일도 안 함).
+      _applyBoxChange(cell, lot, next, prevBefore, prevBefore !== null && next !== prevBefore, realCode, realCha);
+    });
+  });
+}
+function _applyBoxChange(cell, lot, next, before, cascade, realCode, realCha){
+  const oldBox = lot.box, oldPy = lot.py;
+  lot.box = next;
+  const ratio = (parseFloat(lot.heibei) || 0) / 3.24;
+  lot.py = Math.round(next * ratio * 100) / 100;
+  _persistLot(cell.dataset.sheet, realCode, lot);
+  if (cascade) {
+    const deltaBox = Math.round((next - oldBox) * 10) / 10;
+    const deltaPy = Math.round((lot.py - oldPy) * 100) / 100;
+    _parentRequest('cascadeAdjust', { sheetName: cell.dataset.sheet, code: realCode, cha: realCha, fromMonth: currentMonth, deltaBox, deltaPy })
+      .then(() => showToast('이후 달 수치에도 반영됨'))
+      .catch(err => showToast('⚠ 이후 달 반영 실패: ' + err.message));
+  }
+  if (before !== null && next !== before) {
+    const diff = next - before;
+    const verb = diff < 0 ? '출고' : '입고';
+    const now = new Date();
+    const ts = String(now.getMonth()+1).padStart(2,'0') + '.' + String(now.getDate()).padStart(2,'0') + ' ' + String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+    showToast(cell.dataset.codeLabel + '  ' + before + ' → ' + next + ' BOX   (' + verb + ' ' + Math.abs(diff) + 'BOX)');
+    logHistory('<span class="h-code">[' + cell.dataset.codeLabel + ']</span><span class="h-change">' + before + ' → ' + next + ' BOX</span><span class="h-detail">' + ts + ' ' + verb + ' ' + Math.abs(diff) + 'BOX</span>');
+  }
+  renderSheet(currentSheet);
+}
+// 헤베수(㎡/BOX)도 BOX처럼 클릭해서 바로 고칠 수 있게 — 평 계산에 직접 쓰이는 값이라
+// BOX와 똑같이 지난 달 수정 시 "이번달만/이후달까지" 팝업을 띄운다. 다만 이후 달까지 반영할
+// 때는 BOX처럼 델타를 더하는 게 아니라, 그 달 자체의 box × 새 헤베수 ÷ 3.24로 평을 다시
+// 계산한다(달마다 box가 다를 수 있어서).
+function bindHeibeiCellEvents(){
+  document.querySelectorAll('.heibei-cell').forEach(cell => {
+    let before = null;
+    cell.addEventListener('focus', () => { const v = parseFloat(cell.textContent); before = isNaN(v) ? null : v; });
+    cell.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak'); return; }
+      if (e.key === 'Enter') { e.preventDefault(); cell.blur(); }
+    });
+    cell.addEventListener('blur', () => {
+      const next = parseFloat(String(cell.textContent).replace(/[^0-9.]/g,''));
+      if (isNaN(next) || next <= 0) { cell.textContent = before == null ? '' : before; return; }
+      const found = findLot(cell.dataset.sheet, cell.dataset.code, cell.dataset.cha);
+      if (!found) return;
+      const { lot } = found;
+      const realCode = found.prod.code, realCha = lot.cha;
+      const prevBefore = before;
+      before = null;
+      // ★ "지난 달"인지 여부와 무관하게 이후 달 데이터가 있으면 항상 반영(재고는 전부 연계된
+      //   값이라 이번 달/지난 달을 구분할 이유가 없음).
+      _applyHeibeiChange(cell, lot, next, prevBefore !== null && next !== prevBefore, realCode, realCha);
+    });
+  });
+}
+function _applyHeibeiChange(cell, lot, next, cascade, realCode, realCha){
+  lot.heibei = String(next);
+  lot.py = Math.round((lot.box * next / 3.24) * 100) / 100;
+  _persistLot(cell.dataset.sheet, realCode, lot);
+  if (cascade) {
+    _parentRequest('cascadeHeibei', { sheetName: cell.dataset.sheet, code: realCode, cha: realCha, fromMonth: currentMonth, newHeibei: next })
+      .then(() => showToast('이후 달 헤베수에도 반영됨'))
+      .catch(err => showToast('⚠ 이후 달 반영 실패: ' + err.message));
+  }
+  showToast(cell.dataset.code + ' · ' + cell.dataset.cha + '  헤베수 ' + next + '(으)로 수정됨');
+  renderSheet(currentSheet);
+}
+// 입고일자/규격도 차수·BOX처럼 클릭해서 바로 고칠 수 있게 — 삭제 후 재등록할 필요 없이
+// blur되는 순간 바로 저장. cha처럼 문서ID에 영향 주는 필드가 아니라 그냥 값만 덮어쓰면 된다.
+function bindLotFieldCellEvents(selector, field, label, emptyDisplay){
+  document.querySelectorAll(selector).forEach(cell => {
+    let before = null;
+    cell.addEventListener('focus', () => { before = cell.textContent.trim(); });
+    cell.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak'); return; }
+      if (e.key === 'Enter') { e.preventDefault(); cell.blur(); }
+    });
+    cell.addEventListener('blur', () => {
+      let next = cell.textContent.trim();
+      if (next === before) return;
+      const found = findLot(cell.dataset.sheet, cell.dataset.code, cell.dataset.cha);
+      if (!found) return;
+      if (!next) { next = ''; cell.textContent = emptyDisplay; }
+      found.lot[field] = next;
+      _persistLot(cell.dataset.sheet, found.prod.code, found.lot);
+      showToast(cell.dataset.code + ' · ' + cell.dataset.cha + '  ' + label + ' 수정됨');
+    });
+  });
+}
+// 차수명(예: "1차")도 클릭해서 바로 고칠 수 있게 — 이름을 바꾸면 파이어스토어 문서ID 자체가
+// 그 이름을 포함해서 정해지므로, 그냥 값만 바꿔서 저장하면 새 문서가 하나 더 생기고 예전
+// 문서는 그대로 남는다. 그래서 예전 이름 문서는 지우고 새 이름으로 다시 저장하는 식으로 처리.
+function bindChaCellEvents(){
+  document.querySelectorAll('.cha-cell').forEach(cell => {
+    let before = null;
+    cell.addEventListener('focus', () => { before = cell.textContent.trim(); });
+    cell.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak'); return; }
+      if (e.key === 'Enter') { e.preventDefault(); cell.blur(); }
+    });
+    cell.addEventListener('blur', () => {
+      const next = cell.textContent.trim();
+      const oldCha = cell.dataset.cha;
+      if (!next) { cell.textContent = before; return; }
+      if (next === oldCha) return;
+      const sheetName = cell.dataset.sheet, code = cell.dataset.code;
+      const prod = DB[sheetName] && DB[sheetName].products.find(p => _eq(p.code, code));
+      if (!prod) { cell.textContent = before; return; }
+      if (prod.lots.some(l => _eq(l.cha, next))) {
+        showAlert('이미 있는 차수입니다: ' + next);
+        cell.textContent = before;
+        return;
+      }
+      const lot = prod.lots.find(l => _eq(l.cha, oldCha));
+      if (!lot) { cell.textContent = before; return; }
+      const realOldCha = lot.cha;
+      lot.cha = next;
+      _persistDeleteLot(sheetName, prod.code, realOldCha);
+      _persistLot(sheetName, prod.code, lot);
+      const oldNoteKey = sheetName + '__' + prod.code + '__' + realOldCha;
+      if (_compatNotes[oldNoteKey] !== undefined) {
+        const newNoteKey = sheetName + '__' + prod.code + '__' + next;
+        _compatNotes[newNoteKey] = _compatNotes[oldNoteKey];
+        delete _compatNotes[oldNoteKey];
+        _parentRequest('renameCompatNoteKey', { oldKey: oldNoteKey, newKey: newNoteKey }).catch(() => {});
+      }
+      showToast(code + '  ' + oldCha + ' → ' + next + ' 차수명 변경됨');
+      logHistory('<span class="h-code">[' + code + ']</span><span class="h-change">차수명 변경</span><span class="h-detail">' + oldCha + ' → ' + next + '</span>');
+      renderSheet(currentSheet);
+    });
+  });
+}
+
+// ── 예약/출고 등록 ──
+let _entryTarget = null;
+function openEntryModal(type, sheetName, code, cha){
+  _entryTarget = { type, sheetName, code, cha };
+  const isShip = type === 'ship';
+  const label = code + ' · ' + cha;
+  document.getElementById('reserveModalTitle').textContent = label + (isShip ? ' · 출고 등록' : ' · 예약 등록');
+  document.getElementById('entryDateLabel').textContent = isShip ? '출고일자' : '시공일자';
+  document.getElementById('entryBoxLabel').textContent = isShip ? '출고 BOX' : '필요 BOX';
+  document.getElementById('entryCo').value = '';
+  // 출고는 대부분 "오늘 나가는" 건이라 날짜를 미리 채워두고, 예약(미래 일정)은 그대로 빈 값.
+  document.getElementById('entryDate').value = isShip ? _todayApproxDateStr() : '';
+  document.getElementById('entryBox').value = '';
+  document.getElementById('entrySubmitBtn').textContent = isShip ? '출고 등록' : '예약 등록';
+  document.getElementById('reserveModal').classList.add('open');
+}
+function closeReserveModal(){ document.getElementById('reserveModal').classList.remove('open'); _entryTarget = null; }
+function submitEntry(){
+  if (!_entryTarget) return;
+  const co = document.getElementById('entryCo').value.trim();
+  const dateRaw = document.getElementById('entryDate').value;
+  const box = parseFloat(document.getElementById('entryBox').value);
+  if (!co) { showAlert('업체명을 입력해주세요.'); return; }
+  if (!dateRaw && isNaN(box)) { showAlert('일정 또는 BOX 중 하나는 입력해주세요.'); return; }
+  const target = _entryTarget; // closeReserveModal()이 _entryTarget을 null로 비우므로 미리 붙잡아둠
+  const found = findLot(target.sheetName, target.code, target.cha);
+  if (!found) { closeReserveModal(); return; }
+  const date = dateRaw.trim();
+  const isShip = target.type === 'ship';
+  const finish = (cascade) => {
+    const list = isShip ? found.lot.ship : found.lot.resv;
+    list.push({ co, box: isNaN(box) ? '' : box, date });
+    const label = target.code + ' · ' + target.cha;
+    const kindLabel = isShip ? '출고' : '예약';
+    _persistLot(target.sheetName, found.prod.code, found.lot);
+    // 지난 달에 출고를 새로 기입하면 그만큼 이후 달 재고도 줄어야 하므로, BOX 필드
+    // 수정/삭제와 똑같이 "이후달까지 반영"을 골랐을 때만 델타를 이후 달에 더해준다.
+    if (cascade && isShip && !isNaN(box) && box !== 0) {
+      const heibeiNum = parseFloat(found.lot.heibei) || 0;
+      const ratio = heibeiNum / 3.24;
+      const deltaBox = Math.round((-box) * 10) / 10;
+      const deltaPy = Math.round(deltaBox * ratio * 100) / 100;
+      _parentRequest('cascadeAdjust', { sheetName: target.sheetName, code: found.prod.code, cha: found.lot.cha, fromMonth: currentMonth, deltaBox, deltaPy })
+        .then(() => showToast('이후 달 수치에도 반영됨'))
+        .catch(err => showToast('⚠ 이후 달 반영 실패: ' + err.message));
+    }
+    closeReserveModal();
+    renderSheet(currentSheet);
+    showToast(label + '  ' + kindLabel + ' 등록됨 · ' + co + ' ' + (isNaN(box) ? '' : box + 'BOX'));
+    logHistory('<span class="h-code">[' + label + ']</span><span class="h-change">' + kindLabel + ' 등록</span><span class="h-detail">' + co + ' ' + (isNaN(box) ? '' : box + 'BOX') + (date ? ' · ' + date : '') + '</span>', { co: clean(co) });
+  };
+  // ★ "지난 달"인지 여부와 무관하게 이후 달 데이터가 있으면 항상 반영.
+  finish(isShip && !isNaN(box) && box !== 0);
+}
+function deleteSlot(sheetName, code, cha, kind, idx){
+  const found = findLot(sheetName, code, cha);
+  if (!found) return;
+  const list = kind === 'ship' ? found.lot.ship : found.lot.resv;
+  const item = list[idx];
+  if (!item) return;
+  const finish = (cascade) => {
+    const removed = list.splice(idx, 1)[0];
+    _persistLot(sheetName, found.prod.code, found.lot);
+    // 지난 달 출고를 지우면(취소) 그만큼 이후 달 재고도 늘어야 하므로, BOX 필드 수정과
+    // 똑같이 "이후달까지 반영"을 골랐을 때만 델타를 이후 달에 더해준다.
+    // ★ 반품(ret)분은 이미 재고로 돌아온 것으로 계산에 반영돼 있으므로, 실제로 빠진 순수량
+    //   (box - ret)만큼만 되돌려줘야 한다.
+    const removedNet = removed ? Math.round(((typeof removed.box === 'number' ? removed.box : 0) - (typeof removed.ret === 'number' ? removed.ret : 0)) * 10) / 10 : 0;
+    if (cascade && kind === 'ship' && removed && removedNet !== 0) {
+      const heibeiNum = parseFloat(found.lot.heibei) || 0;
+      const ratio = heibeiNum / 3.24;
+      const deltaBox = removedNet;
+      const deltaPy = Math.round(deltaBox * ratio * 100) / 100;
+      _parentRequest('cascadeAdjust', { sheetName, code: found.prod.code, cha: found.lot.cha, fromMonth: currentMonth, deltaBox, deltaPy })
+        .then(() => showToast('이후 달 수치에도 반영됨'))
+        .catch(err => showToast('⚠ 이후 달 반영 실패: ' + err.message));
+    }
+    renderSheet(currentSheet);
+    if (removed) showToast((code + ' · ' + cha) + '  ' + (kind === 'ship' ? '출고' : '예약') + ' 삭제됨 · ' + removed.co);
+  };
+  // ★ "지난 달"인지 여부와 무관하게 이후 달 데이터가 있으면 항상 반영.
+  finish(kind === 'ship' && typeof item.box === 'number' && item.box !== 0);
+}
+
+// ── 반품 등록 — 출고 카드의 BOX는 원본 그대로 두고(기록 보존), 반품분만 item.ret에
+//   누적해서 카드에 빨간 "(-n)"으로 따로 표기. 실제 재고 계산(finalOf/shipSum)에선
+//   box-ret 순수 출고량만 차감되므로 반품만큼 재고가 다시 늘어난다. ──
+let _returnTarget = null;
+function openReturnModal(sheetName, code, cha, idx){
+  const found = findLot(sheetName, code, cha);
+  const item = found && (found.lot.ship || [])[idx];
+  if (!item) return;
+  _returnTarget = { sheetName, code, cha, idx };
+  const oldRet = typeof item.ret === 'number' ? item.ret : 0;
+  const isEdit = oldRet > 0;
+  document.getElementById('returnModalTitle').textContent = code + ' · ' + cha + ' · ' + (isEdit ? '반품 수정/취소' : '반품 등록');
+  document.getElementById('returnBoxLabel').textContent = '누적 반품 BOX (원 출고 ' + item.box + 'BOX 중, 0=취소)';
+  // ★ 새로 입력이 아니라 "지금 누적된 반품 수량"을 그대로 보여주고 고치는 방식 —
+  //   실수로 등록한 반품은 여기서 0으로 바꾸면 그대로 취소된다.
+  document.getElementById('returnBox').value = oldRet > 0 ? oldRet : '';
+  document.getElementById('returnDate').value = item.retDate || _todayApproxDateStr();
+  document.getElementById('returnModal').classList.add('open');
+}
+function closeReturnModal(){ document.getElementById('returnModal').classList.remove('open'); _returnTarget = null; }
+function submitReturn(){
+  if (!_returnTarget) return;
+  const target = _returnTarget;
+  const raw = document.getElementById('returnBox').value.trim();
+  const newRet = raw === '' ? 0 : parseFloat(raw);
+  const retDate = document.getElementById('returnDate').value.trim();
+  if (isNaN(newRet) || newRet < 0) { showAlert('반품 BOX를 입력해주세요(취소하려면 0).'); return; }
+  const found = findLot(target.sheetName, target.code, target.cha);
+  const item = found && (found.lot.ship || [])[target.idx];
+  if (!item) { closeReturnModal(); return; }
+  const origBox = typeof item.box === 'number' ? item.box : 0;
+  const oldRet = typeof item.ret === 'number' ? item.ret : 0;
+  const newRetR = Math.round(newRet * 10) / 10;
+  if (newRetR > origBox) { showAlert('반품 누적 BOX가 원래 출고량(' + origBox + 'BOX)보다 많습니다.'); return; }
+  if (newRetR === oldRet) { closeReturnModal(); return; } // 값이 안 바뀌었으면 아무 것도 안 함
+  item.ret = newRetR;
+  if (newRetR === 0) delete item.retDate; else if (retDate) item.retDate = retDate;
+  _persistLot(target.sheetName, found.prod.code, found.lot);
+  // 반품 누적치가 늘면(양수 델타) 재고가 그만큼 다시 늘어나는 것 — 출고 BOX를 줄인 것과
+  // 같은 방향이라 동일한 cascade 로직(이후 달에도 반영)을 그대로 태운다. 취소(줄어들면)는
+  // 반대 방향으로 자동 처리된다(deltaBox가 음수).
+  const heibeiNum = parseFloat(found.lot.heibei) || 0;
+  const ratio = heibeiNum / 3.24;
+  const deltaBox = Math.round((newRetR - oldRet) * 10) / 10;
+  const deltaPy = Math.round(deltaBox * ratio * 100) / 100;
+  _parentRequest('cascadeAdjust', { sheetName: target.sheetName, code: found.prod.code, cha: found.lot.cha, fromMonth: currentMonth, deltaBox, deltaPy })
+    .then(() => showToast('이후 달 수치에도 반영됨'))
+    .catch(err => showToast('⚠ 이후 달 반영 실패: ' + err.message));
+  closeReturnModal();
+  renderSheet(currentSheet);
+  const label = target.code + ' · ' + target.cha;
+  if (newRetR === 0) {
+    showToast(label + '  반품 취소됨');
+    logHistory('<span class="h-code">[' + label + ']</span><span class="h-change">반품 취소</span><span class="h-detail">' + clean(item.co) + ' 반품 ' + oldRet + 'BOX → 0(취소)</span>', { co: clean(item.co) });
+  } else {
+    showToast(label + '  반품 ' + (oldRet > 0 ? '수정' : '등록') + '됨 · -' + newRetR + 'BOX');
+    logHistory('<span class="h-code">[' + label + ']</span><span class="h-change">반품 ' + (oldRet > 0 ? '수정' : '등록') + '</span><span class="h-detail">' + clean(item.co) + ' 원출고 ' + origBox + 'BOX · 반품 ' + oldRet + ' → ' + newRetR + 'BOX' + (retDate ? ' · ' + retDate : '') + '</span>', { co: clean(item.co) });
+  }
+}
+
+// 출고/예약 카드 안의 업체명·BOX·일정도 삭제 후 재등록할 필요 없이 클릭해서 바로 고칠 수
+// 있게 — 편집모드일 때만(카드 추가/삭제 버튼이랑 같은 기준). BOX는 지금 "평" 단위로 보고
+// 있으면 헤베수로 다시 BOX로 환산해서 저장한다(화면엔 평으로 보이지만 실제 저장은 항상 BOX).
+function bindSlotFieldEvents(selector, field, isBox){
+  document.querySelectorAll(selector).forEach(cell => {
+    // data-sheet/code/cha/kind/idx/heibei는 편집칸(span) 자체가 아니라 그 부모인
+    // .resv-slot 카드 div에 있다 — 반드시 거기서 읽어야 한다.
+    const wrap = cell.closest('.resv-slot');
+    if (!wrap) return;
+    let before = null;
+    cell.addEventListener('focus', () => { before = cell.textContent.trim(); });
+    cell.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.altKey) { e.preventDefault(); document.execCommand('insertLineBreak'); return; }
+      if (e.key === 'Enter') { e.preventDefault(); cell.blur(); }
+    });
+    cell.addEventListener('blur', () => {
+      const raw = cell.textContent.trim();
+      if (raw === before) return;
+      const found = findLot(wrap.dataset.sheet, wrap.dataset.code, wrap.dataset.cha);
+      if (!found) { cell.textContent = before; return; }
+      const list = wrap.dataset.kind === 'ship' ? found.lot.ship : found.lot.resv;
+      const item = list[Number(wrap.dataset.idx)];
+      if (!item) { cell.textContent = before; return; }
+      const prevBefore = before;
+      before = null;
+      if (isBox) {
+        let num = parseFloat(raw.replace(/[^0-9.-]/g, ''));
+        if (isNaN(num)) { cell.textContent = prevBefore; return; }
+        if (isResvUnitPy()) {
+          const heibeiNum = parseFloat(wrap.dataset.heibei) || 0;
+          num = heibeiNum > 0 ? Math.round((num * 3.24 / heibeiNum) * 10) / 10 : num;
+        }
+        const oldBox = typeof item.box === 'number' ? item.box : (parseFloat(item.box) || 0);
+        // 출고 BOX를 고치면 이후 달 재고도 그만큼 비어있게 되므로(또는 늘어나므로) "지난 달"인지
+        // 여부와 무관하게 이후 달 데이터가 있으면 항상 반영한다. 예약은 매달 최신값을 그대로
+        // 복사해가는 구조라 box에 반영되지 않으므로 캐스케이드 대상이 아니다.
+        _applySlotBoxChange(wrap, found, item, num, oldBox, wrap.dataset.kind === 'ship' && num !== oldBox);
+      } else {
+        item[field] = raw;
+        _persistLot(wrap.dataset.sheet, found.prod.code, found.lot);
+        renderSheet(currentSheet);
+        showToast(wrap.dataset.code + ' · ' + wrap.dataset.cha + '  ' + (wrap.dataset.kind === 'ship' ? '출고' : '예약') + ' 카드 수정됨 · ' + clean(item.co));
+      }
+    });
+  });
+}
+function _applySlotBoxChange(wrap, found, item, num, oldBox, cascade){
+  item.box = num;
+  _persistLot(wrap.dataset.sheet, found.prod.code, found.lot);
+  if (cascade) {
+    const heibeiNum = parseFloat(found.lot.heibei) || 0;
+    const ratio = heibeiNum / 3.24;
+    const deltaBox = Math.round((oldBox - num) * 10) / 10; // 출고량이 줄면(+) 이후 달 재고도 그만큼 늘어야 함
+    const deltaPy = Math.round(deltaBox * ratio * 100) / 100;
+    _parentRequest('cascadeAdjust', { sheetName: wrap.dataset.sheet, code: found.prod.code, cha: found.lot.cha, fromMonth: currentMonth, deltaBox, deltaPy })
+      .then(() => showToast('이후 달 수치에도 반영됨'))
+      .catch(err => showToast('⚠ 이후 달 반영 실패: ' + err.message));
+  }
+  renderSheet(currentSheet);
+  showToast(wrap.dataset.code + ' · ' + wrap.dataset.cha + '  출고 카드 수정됨 · ' + clean(item.co));
+}
+
+// ── 예약 카드를 드래그해서 같은 품번의 다른 차수로 옮기기 ──
+// 편집모드에서만 손잡이(.slot-drag)가 보이고, 마우스/터치 둘 다 Pointer Events 하나로 처리한다
+// (표 확대축소의 2손가락 핀치와는 손가락 개수가 달라서 서로 안 겹친다).
+function _moveReservation(sheetName, code, fromCha, fromIdx, toCha){
+  const from = findLot(sheetName, code, fromCha);
+  const to = findLot(sheetName, code, toCha);
+  if (!from || !to) return;
+  const item = from.lot.resv.splice(fromIdx, 1)[0];
+  if (!item) return;
+  to.lot.resv.push(item);
+  _persistLot(sheetName, from.prod.code, from.lot);
+  _persistLot(sheetName, to.prod.code, to.lot);
+  renderSheet(currentSheet);
+  showToast(code + '  ' + fromCha + ' → ' + toCha + ' 예약 이동됨 · ' + clean(item.co));
+}
+(function initResvDragReorder(){
+  const wrap = document.getElementById('stockTableWrap');
+  if (!wrap) return;
+  let dragData = null, dragEl = null, dragGhost = null, targetEl = null;
+
+  function moveGhost(x, y){
+    if (!dragGhost) return;
+    dragGhost.style.left = (x + 14) + 'px';
+    dragGhost.style.top = (y + 14) + 'px';
+  }
+  function cleanup(){
+    if (dragEl) dragEl.classList.remove('dragging-source');
+    if (targetEl) targetEl.classList.remove('resv-drop-target');
+    if (dragGhost) dragGhost.remove();
+    dragData = null; dragEl = null; dragGhost = null; targetEl = null;
+  }
+
+  wrap.addEventListener('pointerdown', (e) => {
+    const handle = e.target.closest('.slot-drag');
+    if (!handle) return;
+    const card = handle.closest('.resv-slot');
+    if (!card) return;
+    e.preventDefault();
+    dragData = { sheet: card.dataset.sheet, code: card.dataset.code, cha: card.dataset.cha, idx: Number(card.dataset.idx) };
+    dragEl = card;
+    dragEl.classList.add('dragging-source');
+    dragGhost = card.cloneNode(true);
+    dragGhost.className = 'resv-slot resv-drag-ghost';
+    dragGhost.style.position = 'fixed';
+    dragGhost.style.pointerEvents = 'none';
+    dragGhost.style.zIndex = '99999';
+    dragGhost.style.width = card.offsetWidth + 'px';
+    document.body.appendChild(dragGhost);
+    moveGhost(e.clientX, e.clientY);
+    try { handle.setPointerCapture(e.pointerId); } catch(err) {}
+  }, { passive: false });
+
+  wrap.addEventListener('pointermove', (e) => {
+    if (!dragData) return;
+    e.preventDefault();
+    moveGhost(e.clientX, e.clientY);
+    dragGhost.style.display = 'none';
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    dragGhost.style.display = '';
+    const container = el ? el.closest('.only-resv') : null;
+    if (targetEl && targetEl !== container) targetEl.classList.remove('resv-drop-target');
+    if (container && container.dataset.code === dragData.code && container.dataset.cha !== dragData.cha) {
+      container.classList.add('resv-drop-target');
+      targetEl = container;
+    } else {
+      targetEl = null;
+    }
+  }, { passive: false });
+
+  wrap.addEventListener('pointerup', () => {
+    if (!dragData) return;
+    const drop = targetEl;
+    const data = dragData;
+    cleanup();
+    if (drop) _moveReservation(data.sheet, data.code, data.cha, data.idx, drop.dataset.cha);
+  });
+  wrap.addEventListener('pointercancel', cleanup);
+})();
+
+// ── 품번/차수 행을 드래그로 순서 바꾸기 — 예약카드 드래그와 같은 Pointer Events 방식.
+//   차수는 같은 품번 안에서만, 품번은 같은 시트 안에서만 옮길 수 있다. ──
+function _reorderLots(sheetName, code, sourceCha, targetCha, after){
+  const prod = DB[sheetName] && DB[sheetName].products.find(p => _eq(p.code, code));
+  if (!prod) return;
+  const lots = prod.lots;
+  const fromIdx = lots.findIndex(l => _eq(l.cha, sourceCha));
+  if (fromIdx === -1) return;
+  const [moved] = lots.splice(fromIdx, 1);
+  let toIdx = lots.findIndex(l => _eq(l.cha, targetCha));
+  if (toIdx === -1) toIdx = lots.length;
+  lots.splice(after ? toIdx + 1 : toIdx, 0, moved);
+  // 한 번이라도 수동으로 옮기면 그 순서를 그대로 저장 — 이후엔 숫자 자동정렬 대신 이 순서를 씀.
+  lots.forEach((l, i) => { l.sortOrder = i; _persistLot(sheetName, prod.code, l); });
+  renderSheet(currentSheet);
+  showToast(code + ' 차수 순서 변경됨');
+}
+function _reorderProducts(sheetName, sourceCode, targetCode, after){
+  const sheet = DB[sheetName];
+  if (!sheet) return;
+  if (_productOrderLoadFailed) { showAlert('품번 순서를 불러오지 못해서 지금은 순서를 바꿀 수 없습니다. 새로고침(앱 재시작) 후 다시 해주세요.'); return; }
+  _syncProductsToDisplayOrder(sheetName);
+  const products = sheet.products;
+  const fromIdx = products.findIndex(p => _eq(p.code, sourceCode));
+  if (fromIdx === -1) return;
+  const [moved] = products.splice(fromIdx, 1);
+  let toIdx = products.findIndex(p => _eq(p.code, targetCode));
+  if (toIdx === -1) toIdx = products.length;
+  products.splice(after ? toIdx + 1 : toIdx, 0, moved);
+  _productOrderMap[sheetName] = products.map(p => p.code);
+  _persistProductOrder(sheetName, _productOrderMap[sheetName])
+    .catch(err => showToast('⚠ 품번 순서 저장 실패: ' + err.message));
+  renderSheet(currentSheet);
+  showToast(sheetName + ' 품번 순서 변경됨');
+}
+(function initRowDragReorder(){
+  const wrap = document.getElementById('stockTableWrap');
+  if (!wrap) return;
+  let dragType = null, dragRow = null, dragGhost = null, targetRow = null, targetAfter = false;
+  // ★ (2026-11-20) 드래그 중 화면 위·아래 끝에 가면 자동 스크롤 — 품번이 많아 화면 밖으로 옮길 때
+  let lastX = 0, lastY = 0, scrollRaf = 0;
+  const EDGE = 70, MAX_SPEED = 11;
+  function scrollStep(){
+    scrollRaf = 0;
+    if (!dragRow) return;
+    const h = window.innerHeight;
+    let dy = 0;
+    if (lastY < EDGE) dy = -Math.ceil(MAX_SPEED * (EDGE - Math.max(lastY, 0)) / EDGE);
+    else if (lastY > h - EDGE) dy = Math.ceil(MAX_SPEED * (lastY - (h - EDGE)) / EDGE);
+    if (dy) {
+      const se = document.scrollingElement || document.documentElement;
+      const before = se.scrollTop;
+      window.scrollBy(0, dy);
+      if (se.scrollTop !== before) updateTarget(lastX, lastY);
+    }
+    if (dy && dragRow) scrollRaf = requestAnimationFrame(scrollStep);
+  }
+  function kickScroll(){ if (!scrollRaf) scrollRaf = requestAnimationFrame(scrollStep); }
+
+  function moveGhost(x, y){
+    if (!dragGhost) return;
+    dragGhost.style.left = (x + 14) + 'px';
+    dragGhost.style.top = (y + 14) + 'px';
+  }
+  function cleanup(){
+    if (dragRow) dragRow.classList.remove('row-dragging-source');
+    if (targetRow) targetRow.classList.remove('row-drop-target', 'row-drop-target-after');
+    if (dragGhost) dragGhost.remove();
+    dragType = null; dragRow = null; dragGhost = null; targetRow = null;
+    if (scrollRaf) { cancelAnimationFrame(scrollRaf); scrollRaf = 0; }
+  }
+
+  wrap.addEventListener('pointerdown', (e) => {
+    const chaHandle = e.target.closest('.cha-drag');
+    const prodHandle = chaHandle ? null : e.target.closest('.prod-drag');
+    const handle = chaHandle || prodHandle;
+    if (!handle) return;
+    const row = handle.closest('tr');
+    if (!row) return;
+    e.preventDefault();
+    dragType = chaHandle ? 'cha' : 'prod';
+    dragRow = row;
+    dragRow.classList.add('row-dragging-source');
+    dragGhost = document.createElement('div');
+    dragGhost.style.cssText = 'position:fixed;pointer-events:none;z-index:99999;background:var(--card-bg);border:1px solid var(--brand);border-radius:6px;padding:6px 12px;font-size:12px;font-weight:700;color:var(--text-primary);box-shadow:0 4px 14px rgba(0,0,0,0.28);';
+    dragGhost.textContent = dragType === 'prod' ? ('품번: ' + row.dataset.code) : ('차수: ' + row.dataset.cha);
+    document.body.appendChild(dragGhost);
+    moveGhost(e.clientX, e.clientY);
+    try { handle.setPointerCapture(e.pointerId); } catch(err) {}
+  }, { passive: false });
+
+  wrap.addEventListener('pointermove', (e) => {
+    if (!dragRow) return;
+    e.preventDefault();
+    lastX = e.clientX; lastY = e.clientY;
+    moveGhost(e.clientX, e.clientY);
+    updateTarget(e.clientX, e.clientY);
+    kickScroll();
+  }, { passive: false });
+  function updateTarget(x, y){
+    if (!dragRow) return;
+    const e = { clientX: x, clientY: y };
+    dragGhost.style.display = 'none';
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    dragGhost.style.display = '';
+    const row = el ? el.closest('tr') : null;
+    if (targetRow && targetRow !== row) targetRow.classList.remove('row-drop-target', 'row-drop-target-after');
+    if (!row || row === dragRow || !row.dataset.sheet) { targetRow = null; return; }
+    if (dragType === 'cha' && row.dataset.code !== dragRow.dataset.code) { targetRow = null; return; }
+    if (dragType === 'prod' && row.dataset.sheet !== dragRow.dataset.sheet) { targetRow = null; return; }
+    const rect = row.getBoundingClientRect();
+    targetAfter = (e.clientY - rect.top) > rect.height / 2;
+    row.classList.toggle('row-drop-target', !targetAfter);
+    row.classList.toggle('row-drop-target-after', targetAfter);
+    targetRow = row;
+  }
+
+  wrap.addEventListener('pointerup', () => {
+    if (!dragRow) return;
+    const type = dragType, source = dragRow, target = targetRow, after = targetAfter;
+    cleanup();
+    if (!target || target === source) return;
+    if (type === 'cha') _reorderLots(source.dataset.sheet, source.dataset.code, source.dataset.cha, target.dataset.cha, after);
+    else _reorderProducts(source.dataset.sheet, source.dataset.code, target.dataset.code, after);
+  });
+  wrap.addEventListener('pointercancel', cleanup);
+})();
+
+// ── 새 품번 추가(위치 지정 가능) ──
+function fillInsertPosOptions(){
+  const sheetName = document.getElementById('npSheet').value;
+  const sel = document.getElementById('npInsertPos');
+  const products = _sortedProductsOf(sheetName); // 화면에 보이는 순서대로
+  let opts = '<option value="__end__">맨 끝에 추가</option>';
+  opts += products.map(p => '<option value="' + p.code.replace(/"/g,'&quot;') + '">' + clean(p.code) + ' 앞에 삽입</option>').join('');
+  sel.innerHTML = opts;
+}
+// 차수명 "3차" → "4차"처럼 마지막 숫자를 찾아 +1 — "1+2차"(합침) 같은 표기도 마지막 숫자
+// 기준으로 다음 번호를 제안한다. 숫자를 못 찾으면 빈 값(직접 입력하라는 뜻).
+function suggestNextCha(chaStr){
+  const s = String(chaStr || '');
+  const m = s.match(/(\d+)(?!.*\d)/);
+  if (!m) return '';
+  const next = parseInt(m[1], 10) + 1;
+  const suffix = s.slice(m.index + m[1].length) || '차';
+  return next + suffix;
+}
+// 새 품번 모달의 품번 드롭다운 — 맨 위 "직접입력" 외엔 현재 시트의 기존 품번들을 나열,
+// 기존 품번을 고르면 차수추가와 똑같이 그 품번의 마지막 차수 정보를 기본값으로 채운다.
+function fillNpCodeOptions(){
+  const sheetName = document.getElementById('npSheet').value;
+  const sel = document.getElementById('npCodeSelect');
+  const products = (DB[sheetName] && DB[sheetName].products) || [];
+  sel.innerHTML = '<option value="__new__">+ 직접입력 (새 품번)</option>'
+    + products.map(p => '<option value="' + p.code.replace(/"/g,'&quot;') + '">' + clean(p.code) + ' (기존 · 차수 추가)</option>').join('');
+  sel.value = '__new__';
+  onNpCodeSelectChange();
+}
+function onNpCodeSelectChange(){
+  const sel = document.getElementById('npCodeSelect');
+  const codeInput = document.getElementById('npCode');
+  const isNew = sel.value === '__new__';
+  codeInput.style.display = isNew ? '' : 'none';
+  if (isNew) {
+    codeInput.value = '';
+    document.getElementById('npSpec').value = '';
+    document.getElementById('npHeibei').value = '';
+    document.getElementById('npCha').value = '1차';
+    return;
+  }
+  const sheetName = document.getElementById('npSheet').value;
+  const prod = DB[sheetName].products.find(p => p.code === sel.value);
+  const lastLot = prod && prod.lots[prod.lots.length - 1];
+  document.getElementById('npSpec').value = lastLot ? lastLot.spec : '';
+  document.getElementById('npHeibei').value = lastLot ? lastLot.heibei : '';
+  document.getElementById('npCha').value = lastLot ? suggestNextCha(lastLot.cha) : '1차';
+}
+function openNewProductModal(){
+  const sel = document.getElementById('npSheet');
+  sel.innerHTML = Object.keys(DB).map(name => '<option value="' + name.replace(/"/g,'&quot;') + '">' + clean(name) + '</option>').join('');
+  sel.value = currentSheet;
+  fillInsertPosOptions();
+  fillNpCodeOptions();
+  document.getElementById('npInDate').value = '';
+  document.getElementById('npBox').value = '';
+  document.getElementById('newProductModal').classList.add('open');
+}
+function closeNewProductModal(){ document.getElementById('newProductModal').classList.remove('open'); }
+function submitNewProduct(){
+  const sheetName = document.getElementById('npSheet').value;
+  const codeSelectVal = document.getElementById('npCodeSelect').value;
+  const isExisting = codeSelectVal !== '__new__';
+  const insertPos = document.getElementById('npInsertPos').value;
+  const code = isExisting ? codeSelectVal : document.getElementById('npCode').value.trim();
+  const spec = document.getElementById('npSpec').value.trim();
+  const heibei = parseFloat(document.getElementById('npHeibei').value) || 0;
+  const cha = document.getElementById('npCha').value.trim() || '1차';
+  const inDateRaw = document.getElementById('npInDate').value;
+  const box = parseFloat(document.getElementById('npBox').value) || 0;
+  if (!code) { showAlert('품번을 입력해주세요.'); return; }
+  const products = DB[sheetName].products;
+  const inDate = inDateRaw.trim();
+  const py = Math.round((box * heibei / 3.24) * 100) / 100;
+
+  if (isExisting) {
+    // 드롭다운에서 기존 품번을 고른 경우 — 차수추가와 동일하게 그 품번에 새 차수만 붙인다.
+    const prod = products.find(p => _eq(p.code, code));
+    if (!prod) { closeNewProductModal(); return; }
+    if (prod.lots.some(l => _eq(l.cha, cha))) { showAlert('이미 있는 차수입니다: ' + cha); return; }
+    const newLot = { cha, inDate, spec, heibei: String(heibei), box, py, ship: [], resv: [] };
+    prod.lots.push(newLot);
+    _persistLot(sheetName, prod.code, newLot);
+    closeNewProductModal();
+    renderSheet(sheetName);
+    showToast((code + ' · ' + cha) + '  신규 차수 등록됨 (' + box + ' BOX)');
+    logHistory('<span class="h-code">[' + code + ' · ' + cha + ']</span><span class="h-change">차수 추가</span><span class="h-detail">입고 ' + box + ' BOX</span>');
+    return;
+  }
+
+  if (products.some(p => _eq(p.code, code))) { showAlert('이미 있는 품번입니다: ' + code); return; }
+  const firstLot = { cha, inDate, spec, heibei: String(heibei), box, py, ship: [], resv: [] };
+  const newProd = { code, lots: [firstLot] };
+  _syncProductsToDisplayOrder(sheetName); // 삽입 위치는 화면 순서 기준
+  if (insertPos === '__end__') {
+    products.push(newProd);
+  } else {
+    const idx = products.findIndex(p => p.code === insertPos);
+    products.splice(idx === -1 ? products.length : idx, 0, newProd);
+  }
+  // ★ renderSheet()는 화면 정렬을 이 배열 순서가 아니라 저장된 품번순서(_productOrderMap,
+  //   없으면 숫자순)로 다시 매겨서 그리기 때문에, 방금 정한 삽입 위치를 여기서 그대로
+  //   저장해두지 않으면 "OO 앞에 삽입"을 골라도 화면엔 반영이 안 되고 엉뚱한 자리에
+  //   보이는 문제가 있었다 — 드래그로 순서 바꿀 때와 똑같이 지금 순서를 확정 저장한다.
+  _productOrderMap[sheetName] = products.map(p => p.code);
+  _persistProductOrder(sheetName, _productOrderMap[sheetName])
+    .catch(err => showToast('⚠ 품번 순서 저장 실패: ' + err.message));
+  _persistLot(sheetName, code, firstLot);
+  closeNewProductModal();
+  renderSheet(sheetName);
+  showToast('새 품번 등록됨: ' + code + ' (' + cha + ', ' + box + ' BOX)');
+  logHistory('<span class="h-code">[' + code + ' · ' + cha + ']</span><span class="h-change">신규 등록</span><span class="h-detail">입고 ' + box + ' BOX</span>');
+}
+function deleteProduct(sheetName, code){
+  showConfirm(code + ' 품번을 통째로 삭제하시겠습니까?\n소속된 모든 차수/예약/출고 기록도 함께 삭제됩니다.', () => {
+    const sheet = DB[sheetName];
+    const idx = sheet.products.findIndex(p => _eq(p.code, code));
+    if (idx === -1) return;
+    const removedLots = sheet.products[idx].lots.slice();
+    const realCode = sheet.products[idx].code;
+    sheet.products.splice(idx, 1);
+    removedLots.forEach(l => _persistDeleteLot(sheetName, realCode, l.cha));
+    renderSheet(currentSheet);
+    showToast(code + ' 품번 삭제됨');
+    logHistory('<span class="h-code">[' + code + ']</span><span class="h-change">품번 삭제</span>');
+  });
+}
+
+// ── 기존 품번에 차수 추가 ──
+let _addLotTarget = null;
+function openAddLotModal(sheetName, code){
+  _addLotTarget = { sheetName, code };
+  const prod = DB[sheetName].products.find(p => _eq(p.code, code));
+  const lastLot = prod && prod.lots[prod.lots.length - 1];
+  document.getElementById('addLotModalTitle').textContent = code + ' · 차수 추가';
+  document.getElementById('alCha').value = lastLot ? suggestNextCha(lastLot.cha) : '1차';
+  document.getElementById('alSpec').value = lastLot ? lastLot.spec : '';
+  document.getElementById('alHeibei').value = lastLot ? lastLot.heibei : '';
+  document.getElementById('alInDate').value = '';
+  document.getElementById('alBox').value = '';
+  document.getElementById('addLotModal').classList.add('open');
+}
+function closeAddLotModal(){ document.getElementById('addLotModal').classList.remove('open'); _addLotTarget = null; }
+function submitAddLot(){
+  if (!_addLotTarget) return;
+  const cha = document.getElementById('alCha').value.trim();
+  if (!cha) { showAlert('차수명을 입력해주세요.'); return; }
+  const spec = document.getElementById('alSpec').value.trim();
+  const heibei = parseFloat(document.getElementById('alHeibei').value) || 0;
+  const inDateRaw = document.getElementById('alInDate').value;
+  const box = parseFloat(document.getElementById('alBox').value) || 0;
+  const prod = DB[_addLotTarget.sheetName].products.find(p => _eq(p.code, _addLotTarget.code));
+  if (!prod) { closeAddLotModal(); return; }
+  if (prod.lots.some(l => _eq(l.cha, cha))) { showAlert('이미 있는 차수입니다: ' + cha); return; }
+  const inDate = inDateRaw.trim();
+  const py = Math.round((box * heibei / 3.24) * 100) / 100;
+  const newLot = { cha, inDate, spec, heibei: String(heibei), box, py, ship: [], resv: [] };
+  prod.lots.push(newLot);
+  const label = _addLotTarget.code + ' · ' + cha;
+  const sheetName = _addLotTarget.sheetName;
+  _persistLot(sheetName, prod.code, newLot);
+  closeAddLotModal();
+  renderSheet(sheetName);
+  showToast(label + '  신규 차수 등록됨 (' + box + ' BOX)');
+  logHistory('<span class="h-code">[' + label + ']</span><span class="h-change">차수 추가</span><span class="h-detail">입고 ' + box + ' BOX</span>');
+}
+function deleteLot(sheetName, code, cha){
+  showConfirm(code + ' · ' + cha + ' 차수를 삭제하시겠습니까?', () => {
+    const prod = DB[sheetName].products.find(p => _eq(p.code, code));
+    if (!prod) return;
+    const idx = prod.lots.findIndex(l => _eq(l.cha, cha));
+    if (idx === -1) return;
+    const realCha = prod.lots[idx].cha;
+    prod.lots.splice(idx, 1);
+    _persistDeleteLot(sheetName, prod.code, realCha);
+    renderSheet(currentSheet);
+    showToast((code + ' · ' + cha) + ' 차수 삭제됨');
+    logHistory('<span class="h-code">[' + code + ' · ' + cha + ']</span><span class="h-change">차수 삭제</span>');
+  });
+}
+
+// ── 차수 합치기(호환) — 되돌릴 수 없어서 무조건 경고 후 진행, 분리 기능은 없음 ──
+function mergeCheckedLots(){
+  const boxes = [...document.querySelectorAll('.lot-check:checked')];
+  if (boxes.length < 2) { showAlert('합칠 차수를 2개 이상 체크해주세요.'); return; }
+  const sheetName = boxes[0].dataset.sheet, code = boxes[0].dataset.code;
+  if (boxes.some(b => b.dataset.sheet !== sheetName || b.dataset.code !== code)) {
+    showAlert('같은 품번 안에서만 차수를 합칠 수 있습니다.'); return;
+  }
+  const chas = boxes.map(b => b.dataset.cha);
+  showConfirm(code + '의 ' + chas.join(', ') + ' 차수를 하나로 합칩니다.\n이 작업은 되돌릴 수 없습니다. 계속할까요?', () => {
+    const prod = DB[sheetName].products.find(p => _eq(p.code, code));
+    if (!prod) return;
+    const lots = chas.map(c => prod.lots.find(l => _eq(l.cha, c))).filter(Boolean);
+    if (lots.length < 2) return;
+    const realChas = lots.map(l => l.cha);
+    const merged = {
+      cha: lots.map(l => l.cha || '-').join('+'),
+      inDate: lots.map(l => l.inDate).filter(Boolean).join(' / '),
+      spec: lots[0].spec, heibei: lots[0].heibei,
+      box: Math.round(lots.reduce((s,l)=>s+l.box,0)*10)/10,
+      py: Math.round(lots.reduce((s,l)=>s+l.py,0)*100)/100,
+      ship: lots.reduce((s,l)=>s.concat(l.ship),[]),
+      resv: lots.reduce((s,l)=>s.concat(l.resv),[]),
+      _merged: true
+    };
+    prod.lots = prod.lots.filter(l => !realChas.some(c => _eq(l.cha, c)));
+    prod.lots.push(merged);
+    realChas.forEach(c => _persistDeleteLot(sheetName, prod.code, c));
+    _persistLot(sheetName, prod.code, merged);
+    renderSheet(currentSheet);
+    showToast(code + '  ' + chas.join('+') + ' → 합침');
+    logHistory('<span class="h-code">[' + code + ']</span><span class="h-change">차수 합침</span><span class="h-detail">' + chas.join(' + ') + ' → ' + merged.cha + ' (되돌릴 수 없음)</span>');
+  });
+}
+
+// ── 인쇄: 시트 순서대로 한 장씩(C#14 → ... → 바람1), 화면에 보고 있는 모드(출고/예약)
+//   기준으로 전체 품번을 출력. 편집용 체크박스·삭제버튼 등은 여기서 아예 안 만든다. ──
+function printSlotsHtml(list){
+  const items = sortByDate(list).map(({s}) => {
+    const retNum = typeof s.ret === 'number' ? s.ret : 0;
+    const retHtml = retNum > 0 ? '<span class="ret">(-' + retNum + ')</span>' : '';
+    return '<div class="resv-slot"><span class="co">' + clean(s.co) + '</span><span class="box">' + (s.box === '' ? '-' : s.box) + '</span>' + retHtml + '<span class="dt">' + clean(s.date) + '</span></div>';
+  }).join('');
+  return items || '<span class="resv-empty">-</span>';
+}
+// 입고현황 좌측 박스: [품번, 값] 표 + 옆에 고정 라벨(예: "C/T 발주")
+// ★ 2026-11-27 사용자 요청: 좌측도 우측과 똑같이 [품번(또는 ㄴ), ≒, 값, 일정] 표 + 10줄 넘으면 옆으로 열(_incomingRowsHtml 공통)
+function _incomingLeftBoxHtml(){
+  const rows = (_incomingNotice.leftRows || []).filter(r => r.code || r.value || r.when);
+  const label = _incomingNotice.leftLabel || '';
+  if (!rows.length && !label) return '';
+  const tableHtml = rows.length ? _incomingRowsHtml(rows) : '';
+  const labelHtml = label ? '<div class="print-incoming-label">' + clean(label) + '</div>' : '';
+  return '<div style="display:flex;align-items:center;gap:20px;">' + tableHtml + labelHtml + '</div>';
+}
+// 입고현황 우측 박스: [품번(또는 ㄴ), ≒, 값, 일정] 표 — 품번을 비운 행은 바로 위 품번에 딸린 값으로 취급해 "ㄴ" 표시
+const INC_ROWS_PER_COL = 10, INC_MAX_COLS = 3;
+// (2026-11-13~11-25 일정순 정렬에 쓰던 날짜 해석 — 지금은 제품 순서 정렬로 바뀌어 정렬엔 안 씀) 품번 + 바로 밑 'ㄴ'줄은 한 묶음으로 같이 움직이고,
+// 묶음 날짜 = 묶음 안에서 가장 빠른 날짜. 날짜가 같으면 드래그로 정한 순서 유지,
+// 못 읽는 값(미정 등)은 맨 뒤. 연도가 없으므로 오늘 기준 가까운 해로 본다(11월에 1/10 → 내년 1/10).
+// 읽는 형식: "11/18", "12/중"·"12/말"(초=5일·중=15일·말=25일), "27.1초"(27년 1월 초), "12월 말".
+function _incomingWhenKey(when){
+  const t = String(when || '').replace(/\s+/g, '');
+  const part = x => x === '초' ? 5 : x === '중' ? 15 : x === '말' ? 25 : (x ? +x : 0);
+  let y = null, mon, day, m;
+  if ((m = t.match(/^(\d{2}|\d{4})[.\/년](\d{1,2})(?:월)?(초|중|말)?/)) && +m[1] > 12) {
+    y = +m[1] < 100 ? 2000 + +m[1] : +m[1]; mon = +m[2]; day = part(m[3]);
+  } else if ((m = t.match(/(\d{1,2})[\/.월](\d{1,2}|초|중|말)/))) {
+    mon = +m[1]; day = part(m[2]);
+  } else if ((m = t.match(/(\d{1,2})월/))) {
+    mon = +m[1]; day = 0;
+  } else return Infinity;
+  if (mon < 1 || mon > 12) return Infinity;
+  if (y === null) {
+    const now = new Date(), cy = now.getFullYear(), cm = now.getMonth() + 1;
+    y = cy;
+    if (mon - cm > 6) y = cy - 1; else if (cm - mon > 6) y = cy + 1;
+  }
+  return y * 10000 + mon * 100 + day;
+}
+// ★ 2026-11-25 사용자 요청: 입고현황 우측은 일정순이 아니라 "제품 순서"(재고현황 표에 보이는 순서 =
+//   시트 탭 순서 → 시트 안 품번 순서(_sortedProductsOf, 드래그로 맞춘 순서))대로. 품번 + 바로 밑 'ㄴ'줄은
+//   한 묶음. 재고현황에 없는 품번(타사 자재 등)은 맨 뒤에 입력 순서대로. (_incomingWhenKey는 더 이상 정렬에 안 씀)
+function _incomingProductRank(code){
+  const c = String(code || '').trim();
+  if (!c || typeof DB === 'undefined' || !DB) return Infinity;
+  // 정확히 같은 품번 우선, 없으면 띄어쓰기·대소문자·괄호 메모("A1702 (특이사항)")를 무시하고 비교
+  const norm = s => String(s || '').replace(/[(（].*$/, '').replace(/\s+/g, '').toUpperCase();
+  const list = [];
+  Object.keys(DB).forEach(sheetName => _sortedProductsOf(sheetName).forEach(p => list.push(p.code)));
+  let i = list.findIndex(pc => pc === c || _eq(pc, c));
+  if (i === -1) { const nc = norm(c); if (nc) i = list.findIndex(pc => norm(pc) === nc); }
+  return i === -1 ? Infinity : i;
+}
+// ★ 2026-11-25 사용자 요청: 자동 정렬 없음 — 입력창에 적은(드래그로 맞춘) 줄 순서 그대로 쓴다.
+//   (11/13 일정순 → 11/25 제품순을 거쳐 최종 결정. 호출부는 그대로 두고 여기서 순서만 유지)
+function _incomingSortRightRows(rows){
+  return (rows || []).slice();
+}
+// 10줄 넘으면 옆으로 열을 나눈다(최대 3열, 그 이상이면 3열에 고르게). 'ㄴ'줄(품번 빈 줄)은
+// 바로 위 품번에 딸린 값이라, 품번+ㄴ줄 묶음이 두 열로 쪼개지지 않게 묶음 단위로 넘긴다.
+function _incomingRightColumns(rows){
+  if (rows.length <= INC_ROWS_PER_COL) return [rows];
+  const per = Math.max(INC_ROWS_PER_COL, Math.ceil(rows.length / INC_MAX_COLS));
+  const groups = [];
+  rows.forEach(r => { if (r.code || !groups.length) groups.push([r]); else groups[groups.length - 1].push(r); });
+  const cols = [[]];
+  groups.forEach(g => {
+    const cur = cols[cols.length - 1];
+    if (cur.length && cur.length + g.length > per && cols.length < INC_MAX_COLS) cols.push(g.slice());
+    else cur.push(...g);
+  });
+  return cols;
+}
+function _incomingRightBoxHtml(){
+  const rows = _incomingSortRightRows((_incomingNotice.rightRows || []).filter(r => r.code || r.value || r.when));
+  if (!rows.length) return '';
+  return _incomingRowsHtml(rows);
+}
+// 좌·우 공통 표 — [품번(비우면 ㄴ), ≒, 값, 일정], 10줄 넘으면 .inc-cols로 열 나눔
+function _incomingRowsHtml(rows){
+  const tbl = list => '<table class="print-incoming-table">' + list.map(r => {
+    const codeCell = r.code ? clean(r.code) : 'ㄴ';
+    return '<tr><td' + (r.code ? '' : ' class="branch"') + '>' + codeCell + '</td><td>≒</td><td class="num-mid">' + clean(r.value || '') + '</td><td>' + clean(r.when || '') + '</td></tr>';
+  }).join('') + '</table>';
+  const cols = _incomingRightColumns(rows);
+  if (cols.length === 1) return tbl(rows);
+  return '<div class="inc-cols">' + cols.map(tbl).join('') + '</div>';
+}
+// 화면 상단: 1열일 땐 지금처럼 박스 오른쪽 끝 정렬. 여러 열이면 묶음의 가운데가 "1열만
+// 있었다면 그 열이 있었을 자리"의 가운데와 같아지도록 오른쪽 여백을 음수로 당겨 맞춘다
+// (1열은 제목 쪽 왼쪽으로, 2·3열은 오른쪽으로 — 박스 폭은 그대로라 제목 중앙도 안 흔들림).
+function _alignIncomingCols(){
+  // 좌측(2026-11-27~)도 같은 원리: 묶음 가운데 = 1열만 있었을 때 그 열의 가운데 (왼쪽 여백을 음수로)
+  [['topbarIncomingRight', 'marginRight'], ['topbarIncomingLeft', 'marginLeft']].forEach(([id, side]) => {
+    const box = document.getElementById(id);
+    const wrap = box && box.querySelector('.inc-cols');
+    if (!wrap) return;
+    wrap.style[side] = '0px';
+    const first = wrap.querySelector('table');
+    const W = wrap.offsetWidth, w1 = first ? first.offsetWidth : 0;
+    wrap.style[side] = (-(W - w1) / 2) + 'px';
+  });
+}
+// 화면(브라우저) 상단 제목 옆에도 항상 표시 — 인쇄 여부와 무관하게 항상 최신 저장값을 보여준다.
+function renderIncomingBar(){
+  const l = document.getElementById('topbarIncomingLeft');
+  const r = document.getElementById('topbarIncomingRight');
+  if (l) {
+    l.innerHTML = _incomingLeftBoxHtml();
+    if (!r) _alignIncomingCols();
+    if (!l._incRO && window.ResizeObserver) { l._incRO = new ResizeObserver(() => _alignIncomingCols()); l._incRO.observe(l); }
+  }
+  if (r) {
+    r.innerHTML = _incomingRightBoxHtml();
+    _alignIncomingCols();
+    try { document.fonts && document.fonts.ready.then(_alignIncomingCols); } catch(e) {}
+    // 탭이 숨겨진 상태(폭 0)에서 그려졌다가 보이게 되는 경우 등도 다시 맞춘다
+    if (!r._incRO && window.ResizeObserver) { r._incRO = new ResizeObserver(() => _alignIncomingCols()); r._incRO.observe(r); }
+  }
+}
+function buildPrintPageHtml(sheetName, kind, grpLabel, capText, isFirstPage){
+  const sheet = DB[sheetName];
+  const rowsHtml = [];
+  // 화면(renderSheet)과 똑같은 순서로 나가야 한다 — 드래그로 바꾼 순서/숫자 자동정렬을
+  // 인쇄도 그대로 따라가게.
+  const sortedProducts = _sortedProductsOf(sheetName);
+  sortedProducts.forEach(prod => {
+    const lots = prod.lots.filter(l => l.cha || l.spec || l.box);
+    if (!lots.length) return;
+    const hasCustomChaOrder = lots.some(l => l.sortOrder != null);
+    lots.sort((a, b) => hasCustomChaOrder
+      ? ((a.sortOrder != null ? a.sortOrder : 999999) - (b.sortOrder != null ? b.sortOrder : 999999))
+      : (_chaSortKey(a.cha) - _chaSortKey(b.cha)));
+    const code = clean(prod.code);
+    lots.forEach((lot, idx) => {
+      const cha = clean(lot.cha || '-');
+      const { finalBox, finalPy } = finalOf(lot, kind);
+      rowsHtml.push(
+        '<tr' + (idx === 0 ? ' class="prod-first"' : '') + '>'
+        + (idx === 0 ? '<td class="prod-cell" rowspan="' + lots.length + '">' + codeCellHtml(code) + '</td>' : '')
+        + '<td class="stack-cell"><span class="stack-top">' + cha + '</span>'
+          + (lot._merged ? '<span class="compat-tag">호환</span>' : '')
+          + (lot.inDate ? '<span class="stack-sub">입고 ' + lot.inDate + '</span>' : '')
+        + '</td>'
+        + '<td class="num">' + lot.box + '</td>'
+        + '<td class="num">' + lot.py.toFixed(1) + '</td>'
+        + '<td class="resv-cell"><div class="resv-slots">' + printSlotsHtml(kind === 'ship' ? lot.ship : lot.resv) + '</div></td>'
+        + '<td class="num final-cell' + (finalBox < 0 ? ' neg' : '') + '">' + finalBox + '</td>'
+        + '<td class="num final-cell' + (finalPy < 0 ? ' neg' : '') + '">' + finalPy.toFixed(1) + '</td>'
+        + '</tr>'
+      );
+    });
+  });
+  const titleText = clean(sheetName) + ' 재고상황';
+  // 인쇄 시엔 선택한 품번들 중 맨 첫 페이지에만 표시(그 외 페이지는 원래 제목 그대로) —
+  // 화면(브라우저)에서 항상 보이는 건 renderIncomingBar()가 따로 처리한다.
+  const titleHtml = isFirstPage
+    ? '<div class="print-title-row">'
+        + (function(){ const h = _incomingLeftBoxHtml(); return '<div class="print-incoming-box' + (h.indexOf('inc-cols') >= 0 ? ' multi' : '') + '">' + h + '</div>'; })()
+        + '<div class="print-title">' + titleText + '</div>'
+        + (function(){ const h = _incomingRightBoxHtml(); return '<div class="print-incoming-box right' + (h.indexOf('inc-cols') >= 0 ? ' multi' : '') + '">' + h + '</div>'; })()
+      + '</div>'
+    : '<div class="print-title">' + titleText + '</div>';
+  return '<div class="print-page"><div class="print-page-inner">'
+    + titleHtml
+    + '<table class="print-table"><thead><tr>'
+      + '<th>품번</th><th>차수 / 입고일자</th>'
+      + '<th>BOX<br><span class="print-caption">현재고</span></th>'
+      + '<th>평<br><span class="print-caption">현재고</span></th>'
+      + '<th>' + grpLabel + '</th>'
+      + '<th>BOX<br><span class="print-caption">' + capText + '</span></th>'
+      + '<th>평<br><span class="print-caption">' + capText + '</span></th>'
+    + '</tr></thead><tbody>' + rowsHtml.join('') + '</tbody></table>'
+  + '</div></div>';
+}
+// 표 폭은 항상 A4 폭 그대로 두고, 그 페이지만 안 들어가면 글자크기·셀 padding(행 높이)을
+// 같이 줄여가며 다시 재는 걸 반복 — 이미 한 장에 들어가는 페이지는 건드리지 않는다.
+// ★ 예약/출고현황 칸의 업체카드(.resv-slot)는 폰트크기·패딩이 고정 px라서, table의
+//   font-size만 줄여선 전혀 안 줄어들었다 — 예약 건수가 많은 품번(예: A#19)은 그 칸이
+//   계속 커서 페이지가 비정상적으로 늘어나 보이던 원인. 카드 쪽도 같은 비율로 같이
+//   줄여야 실제로 한 장에 들어간다.
+function fitPrintPage(page){
+  const A4_HEIGHT_PX = 793.7; // 210mm @ 96dpi — 가로(landscape) 인쇄라 짧은 변(210mm)이 세로 높이
+  const BOTTOM_BUFFER_PX = 15; // 딱 맞춰서 꽉 채우면 하단 여백이 하나도 안 남아 보여서, 살짝(약 4mm) 여유를 둔다
+  const SHRINK_FACTOR = 0.93; // 요청에 따라 전체적으로 한 번 더 살짝(7%) 여유있게 줄인다
+  const TARGET_HEIGHT_PX = (A4_HEIGHT_PX - BOTTOM_BUFFER_PX) * SHRINK_FACTOR;
+  const inner = page.querySelector('.print-page-inner');
+  const table = page.querySelector('.print-table');
+  if (!table || !inner) return;
+  const BASE_FONT = 11;
+  let fontSize = BASE_FONT, padY = 4, padX = 6, guard = 0;
+  // ★ .spec-cell(규격)는 em(상대) 단위라 table의 font-size를 그대로 물려받는다 — 줄일 필요가
+  //   없어 아래 while이 한 번도 안 도는 시트(품번/차수 몇 개 안 되는 A#14, C#14 등)는 이 값을
+  //   여기서 명시적으로 안 깔아두면 body 기본 글자크기를 이어받아서 품번·차수·규격이 다 미리보기
+  //   보다 훨씬 크게 찍혔다 — 항상 기준값(11px)을 먼저 깔아서 그 문제를 없앤다.
+  table.style.fontSize = fontSize.toFixed(2) + 'px';
+  while (inner.scrollHeight > TARGET_HEIGHT_PX && fontSize > 5.5 && guard < 60) {
+    fontSize -= 0.35;
+    padY = Math.max(0.5, padY - 0.13);
+    padX = Math.max(2, padX - 0.09);
+    table.style.fontSize = fontSize.toFixed(2) + 'px';
+    table.querySelectorAll('th,td').forEach(c => { c.style.padding = padY.toFixed(2) + 'px ' + padX.toFixed(2) + 'px'; });
+    const ratio = fontSize / BASE_FONT;
+    inner.querySelectorAll('.resv-slot').forEach(s => { s.style.padding = Math.max(0.5, 2*ratio).toFixed(2) + 'px ' + Math.max(1, 5*ratio).toFixed(2) + 'px'; });
+    inner.querySelectorAll('.resv-slot .co').forEach(s => { s.style.fontSize = Math.max(6, 8.5*ratio).toFixed(2) + 'px'; });
+    inner.querySelectorAll('.resv-slot .box').forEach(s => { s.style.fontSize = Math.max(6.5, 10.5*ratio).toFixed(2) + 'px'; });
+    inner.querySelectorAll('.resv-slot .dt').forEach(s => { s.style.fontSize = Math.max(5.5, 8*ratio).toFixed(2) + 'px'; });
+    inner.querySelectorAll('.resv-slots').forEach(s => { s.style.gap = Math.max(1, 3*ratio).toFixed(2) + 'px'; });
+    guard++;
+  }
+  // ★ 글자를 최소 크기까지 줄여도 여전히 안 들어가는 극단적으로 항목 많은 시트(예: A#19)는
+  //   내용이 잘리는 것보다, 축소해서라도 한 장에 다 들어가게 한다. .print-page는 항상 정확히
+  //   297×210mm로 고정해두고(overflow:hidden), 그 안쪽 내용물(.print-page-inner)만 축소해서
+  //   끼워 넣는 방식으로 페이지 모양 자체는 절대 안 찌그러지게 한다(여백은 남을 수 있음).
+  //   ★ 여기서 transform:scale()이 아니라 zoom을 쓰는 게 핵심이다 — transform은 화면에
+  //   보이는 크기만 줄일 뿐 레이아웃 크기(인쇄 엔진이 페이지 분량을 계산하는 기준)는 그대로라,
+  //   미리보기(zoom 적용)에선 맞아 보여도 실제 인쇄 시 원래 크기 기준으로 페이지가 잘렸다.
+  //   zoom은 레이아웃 크기 자체를 줄여서 인쇄 엔진도 축소된 크기 그대로 인식한다.
+  const finalScale = Math.min(1, TARGET_HEIGHT_PX / inner.scrollHeight);
+  if (finalScale < 1) {
+    // zoom은 가로세로를 같은 비율로 줄인다 — 세로가 넘쳐서 줄이는 거지만 가로도 같이
+    // 줄어드는데, 그건 의도된 동작이다: 표가 원래(264mm) 폭을 다 채우고 있었으니 줄어들면
+    // 그만큼 가로 여백이 생기는데, .print-page를 가운데 정렬로 둬서 그 여백이 좌우로
+    // 반씩 나뉘게 한다(전부 왼쪽에만 쌓이면 예약 건수 많은 시트일수록 왼쪽 여백이 과하게
+    // 남아 보였다 — 왼쪽엔 어차피 27mm 파일철 여백이 기본으로 있어서 이걸로 충분).
+    inner.style.zoom = finalScale.toFixed(4);
+    // ★ zoom은 border-width도 같이 줄여서, 축소가 크게 걸리는 시트(A#18/A#19처럼 예약이
+    //   많은 경우)는 품번 구분선(2.5px)이 거의 안 보일 만큼 얇아졌었다 — zoom 배율의 역수만큼
+    //   미리 두껍게 깔아둬서 축소 후에도 원래 두께(2.5px)로 보이게 보정한다.
+    const compensatedWidth = 2.5 / finalScale;
+    inner.querySelectorAll('tr.prod-first td').forEach(td => { td.style.borderTopWidth = compensatedWidth.toFixed(2) + 'px'; });
+  }
+}
+// ★ 일렉트론 앱 자체 인쇄창은 "이 앱은 인쇄 미리 보기를 지원하지 않습니다"라며 미리보기를
+//   안 띄워준다 — OS/일렉트론 쪽 한계라 여기서 손댈 수 없는 부분. 그래서 인쇄 버튼을 누르면
+//   OS 인쇄창을 바로 열지 않고, 실제 인쇄될 내용을 화면 안에서 그대로(줄어든 글자크기까지
+//   반영해서) 미리 보여주는 자체 미리보기 모달을 먼저 띄우고, 거기서 "인쇄" 눌러야 진짜
+//   OS 인쇄창으로 넘어가게 한다.
+// 인쇄할 탭 선택 — 매번 물어보고(저장 안 함), 체크된 탭만 그만큼 페이지를 만든다.
+function openPrintSelectModal(){
+  const list = document.getElementById('printSelectList');
+  list.innerHTML = Object.keys(DB).map(name =>
+    '<label style="display:flex;align-items:center;gap:8px;font-size:13px;padding:7px 4px;cursor:pointer;">'
+    + '<input type="checkbox" class="print-sheet-check" value="' + name.replace(/"/g,'&quot;') + '" checked> ' + clean(name)
+    + '</label>'
+  ).join('');
+  document.getElementById('printSelectModal').classList.add('open');
+}
+function closePrintSelectModal(){
+  document.getElementById('printSelectModal').classList.remove('open');
+}
+function _printSelectAll(checked){
+  document.querySelectorAll('.print-sheet-check').forEach(c => { c.checked = checked; });
+}
+function proceedToPrintPreview(){
+  const selected = [...document.querySelectorAll('.print-sheet-check:checked')].map(c => c.value);
+  if (!selected.length) { showAlert('인쇄할 탭을 하나 이상 선택해주세요.'); return; }
+  closePrintSelectModal();
+  openPrintView(selected);
+}
+function openPrintView(sheetNames){
+  const root = document.getElementById('printRoot');
+  const kind = currentMode === 'realtime' ? 'ship' : 'resv';
+  const capText = currentMode === 'realtime' ? '출고 반영 후' : '예약 반영 후';
+  const grpLabel = currentMode === 'realtime' ? '출고현황 (업체 · 출고일자 · BOX)' : '예약현황 (업체 · 시공일자 · BOX)';
+  sheetNames = (sheetNames && sheetNames.length) ? sheetNames : Object.keys(DB);
+  root.innerHTML = sheetNames.map((sheetName, idx) => buildPrintPageHtml(sheetName, kind, grpLabel, capText, idx === 0)).join('');
+  document.querySelectorAll('#printRoot .print-page').forEach(fitPrintPage);
+
+  // 실제 인쇄용 #printRoot는 그대로 화면 밖에 두고, 미리보기 모달에는 같은 내용을 복제해서
+  // zoom으로 축소 표시 — transform:scale과 달리 zoom은 레이아웃 크기 자체가 줄어들어서
+  // 여러 장을 세로로 스크롤하며 볼 수 있다.
+  const scroll = document.getElementById('printPreviewScroll');
+  scroll.innerHTML = root.innerHTML;
+  scroll.querySelectorAll('.print-page').forEach(p => { p.style.zoom = 0.42; });
+  document.getElementById('printPreviewCount').textContent = sheetNames.length + '장';
+  document.getElementById('printPreviewModal').classList.add('open');
+}
+function closePrintPreview(){
+  document.getElementById('printPreviewModal').classList.remove('open');
+  document.getElementById('printPreviewScroll').innerHTML = '';
+  document.getElementById('printRoot').innerHTML = '';
+}
+function confirmPrint(){
+  // ★ 2026-11-05 안드로이드 앱(WebView)은 window.print()가 동작하지 않는다 — 인쇄용 페이지(#printRoot)만
+  //   담은 문서를 부모(같은 origin)의 공통 함수로 넘겨 네이티브 인쇄창으로 보낸다(index.html appPrintHtmlNative).
+  try {
+    const P = window.parent;
+    if (P && P !== window && typeof P.appIsNativeApp === 'function' && P.appIsNativeApp()) {
+      const html = P.appBuildPrintDoc(document, 'printing-stock', document.getElementById('printRoot').outerHTML);
+      P.appPrintHtmlNative(html, '재고현황', true);
+      closePrintPreview();
+      return;
+    }
+  } catch (e) { console.warn('native print', e); }
+  document.body.classList.add('printing-stock');
+  window.print();
+  setTimeout(() => {
+    document.body.classList.remove('printing-stock');
+    closePrintPreview();
+  }, 800);
+}
+window.addEventListener('afterprint', () => {
+  document.body.classList.remove('printing-stock');
+  closePrintPreview();
+});
+
+// ★ 예전엔 여기서 바로 buildSheetTabs()/renderSheet()를 호출했지만, 이제 데이터를
+//   부모(ERP)에게서 파이어스토어로 받아와야 해서 _stockBetaLoadFromFirestore()가 그
+//   응답을 받은 뒤에 대신 호출한다(위 stockBetaInit 메시지 핸들러 참고). 전체 틀
+//   (.app)은 그대로 두고, 표 안쪽에만 로딩 문구를 넣어둔다.
+document.getElementById('stockTbody').innerHTML = '<tr><td colspan="9" style="padding:40px;text-align:center;color:#888;">불러오는 중...</td></tr>';
+
+// ── 모바일 핀치 줌 — 페이지 전체(헤더/탭/표 포함)를 손가락 두 개로 확대/축소 ──
+// 브라우저 자체 핀치줌은 iframe + 자체 스크롤 박스 조합에서 잘 안 먹혀서(구조적 한계),
+// 터치 이벤트를 직접 읽어서 페이지 전체 래퍼(.app)에 transform:scale을 적용하는 방식으로 대체한다.
+// 표 안쪽 스크롤박스가 아니라 document 전체에서 두 손가락 터치를 감지해야
+// 표 바깥(헤더/탭 영역)에서 시작한 핀치도 페이지 전체 줌으로 이어진다.
+// 한 손가락 드래그는 그대로 두어(preventDefault 안 함) 기존 스크롤 동작을 건드리지 않는다.
+(function initStockPinchZoom(){
+  const app = document.querySelector('.app');
+  if (!app) return;
+  const MIN_SCALE = 0.5, MAX_SCALE = 3;
+  let scale = 1, startDist = 0, startScale = 1, startClientX = 0, startClientY = 0, anchorX = 0, anchorY = 0;
+  function dist(a, b) { return Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY); }
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2) return;
+    startDist = dist(e.touches[0], e.touches[1]);
+    startScale = scale;
+    const scroller = document.scrollingElement || document.documentElement;
+    startClientX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    startClientY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    // 핀치 시작 지점을 페이지의(축소/확대 안 된) 원래 좌표로 환산 — 이후 스케일이 바뀌어도
+    // 이 지점이 손가락 사이에 그대로 남아있도록 scrollLeft/Top을 같이 보정한다.
+    anchorX = (scroller.scrollLeft + startClientX) / scale;
+    anchorY = (scroller.scrollTop + startClientY) / scale;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 2 || !startDist) return;
+    e.preventDefault();
+    const newDist = dist(e.touches[0], e.touches[1]);
+    scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, startScale * (newDist / startDist)));
+    app.style.transform = 'scale(' + scale + ')';
+    const scroller = document.scrollingElement || document.documentElement;
+    scroller.scrollLeft = anchorX * scale - startClientX;
+    scroller.scrollTop = anchorY * scale - startClientY;
+  }, { passive: false });
+  document.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) startDist = 0;
+  }, { passive: true });
+})();
+
+</script>
+

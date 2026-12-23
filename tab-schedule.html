@@ -1,0 +1,2452 @@
+<title>시공일정</title>
+<meta charset="utf-8">
+<!-- 2026-12-07 주 이동 달력 — 부모 ERP와 같은 flatpickr + One UI 테마(아래 CSS·applyOneUIDatePicker는 부모에서 그대로 복사) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css" integrity="sha384-RkASv+6KfBMW9eknReJIJ6b3UnjKOKC5bOUaNgIY778NFbQ8MtWq9Lr/khUgqtTt" crossorigin="anonymous">
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/ko.js" integrity="sha384-GyzlITcjwPgjvsKMq6Pws/ETSXr/1Za1ieVBHZnkws6Pkyn7rc13MTLI8gFJvjuY" crossorigin="anonymous"></script>
+<!-- 날짜 선택 팝업 — 삼성 One UI 캘린더 스타일 테마(카드형, 일=빨강/토=파랑, 오늘=원 테두리,
+     선택일=채워진 원, 하단 취소/완료) -->
+<style>
+.flatpickr-calendar.oneui-cal {
+  border-radius: 20px;
+  box-shadow: 0 10px 40px rgba(0,0,0,0.18);
+  border: none;
+  width: 310px !important;
+}
+.oneui-cal .flatpickr-months { padding: 14px 6px 4px; }
+.oneui-cal .flatpickr-current-month {
+  font-size: 16px; font-weight: 800; color: #222;
+}
+/* 상단 월(드롭다운)·연도 글자를 날짜 그리드와 같은 폰트/느낌으로 맞춘다 —
+   flatpickr 기본 CSS가 이 두 컨트롤에만 자체 폰트(font-family 미상속)를 박아둬서 따로 튀었다. */
+.oneui-cal .flatpickr-current-month .flatpickr-monthDropdown-months,
+.oneui-cal .flatpickr-current-month input.cur-year {
+  font-family: inherit !important;
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  color: #222 !important;
+  background: transparent;
+}
+/* 연도 옆 위/아래 화살표(스피너) — 클릭할 때마다 숫자가 바뀌는 불필요한 컨트롤이라 제거.
+   달력에서 날짜를 직접 골라 연도를 바꾸는 흐름(월 드롭다운/좌우 화살표)만 남긴다. */
+.oneui-cal .numInputWrapper span.arrowUp,
+.oneui-cal .numInputWrapper span.arrowDown { display: none !important; }
+.oneui-cal .numInputWrapper input.cur-year { padding-right: 0 !important; }
+.oneui-cal .numInputWrapper:hover { background: transparent !important; }
+.oneui-cal .flatpickr-prev-month, .oneui-cal .flatpickr-next-month { fill:#999; }
+.oneui-cal .flatpickr-weekdays { margin-top: 6px; }
+.oneui-cal .flatpickr-weekday { font-weight: 700; font-size: 12px; color:#999; }
+.oneui-cal .flatpickr-weekday:first-child { color:#e74c3c; }
+.oneui-cal .flatpickr-weekday:last-child { color:#3b82f6; }
+/* ★ 날짜칸은 줄바꿈되는 flex 배치라, 칸폭을 38px처럼 고정하면 날짜영역(약 308px)에 한 줄 8칸이
+   들어가 요일 머리글과 한 칸씩 어긋났다(9/17~9/28). 폭을 "1/7 - 좌우여백"으로 잡아 항상 7칸. */
+.oneui-cal .flatpickr-day {
+  border-radius: 50%; font-size: 13.5px; font-weight: 600; color:#333;
+  flex: 0 0 calc(100% / 7 - 6.2px); width: calc(100% / 7 - 6.2px); max-width: calc(100% / 7 - 6.2px);
+  height: 38px; line-height: 38px; margin: 1px 3.1px;
+}
+.oneui-cal .flatpickr-day.oneui-sun { color:#e74c3c; }
+.oneui-cal .flatpickr-day.oneui-sat { color:#3b82f6; }
+.oneui-cal .flatpickr-day.prevMonthDay, .oneui-cal .flatpickr-day.nextMonthDay { color:#ccc !important; }
+.oneui-cal .flatpickr-day.today {
+  border: 1.5px solid var(--brand, #A2693E); background: transparent; color:#333;
+}
+.oneui-cal .flatpickr-day.selected, .oneui-cal .flatpickr-day.selected:hover {
+  background: var(--brand, #A2693E); border-color: var(--brand, #A2693E); color:#fff;
+}
+.oneui-cal .flatpickr-day:hover { background:#f2ede8; }
+.oneui-cal-footer {
+  display:flex; align-items:center; justify-content:center;
+  border-top: 1px solid #eee; margin-top: 6px; padding: 4px 0;
+}
+.oneui-cal-footer button {
+  flex:1; border:none; background:none; padding:12px 0; font-size:14.5px; font-weight:700;
+  cursor:pointer; color:#888;
+}
+.oneui-cal-footer button.oneui-cal-done { color: var(--brand, #A2693E); }
+.oneui-cal-footer .oneui-cal-sep { width:1px; height:18px; background:#eee; }
+</style>
+<style>
+  .week-label.week-cal-open{cursor:pointer;border-radius:8px;padding:2px 6px;}
+  .week-label.week-cal-open:hover{background:var(--cream);}
+  .week-cal-btn{padding:0 9px;display:inline-flex;align-items:center;justify-content:center;}
+  #weekCalInput{position:absolute;opacity:0;width:0;height:0;border:0;padding:0;pointer-events:none;}
+</style>
+<style>
+  :root{
+    --brand:#A2693E; --brand-dark:#8A5730;
+    --cream:#F7F1E7; --cream-2:#F1EADF;
+    --border:#E5D9C6; --border-2:#D8C7AE;
+    --surface-tint:#FAF8F4; --card-bg:#FFFDFA; --page-bg:#F4EEE3;
+    --text-primary:#2B2521; --text-secondary:#8A7A68; --text-muted:#B3A794;
+    --success:#1A7A45; --success-bg:#E4F3EA;
+    --danger:#C0392B; --danger-bg:#FBEAE8;
+    --warning:#B9720E; --warning-bg:#FBF0DD;
+    --outsource-bg:#1B3A6B;
+    --blue-text:#1450B8;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;font-family:'Pretendard','Noto Sans KR',sans-serif;background:var(--page-bg);color:var(--text-primary);}
+  /* 재고현황(BETA)과 동일하게 — 모바일에서도 화면 너비에 맞춰 표가 쪼그라들며 글자가
+     줄바뀜되지 않도록, 항상 PC 레이아웃 그대로 최소 너비를 유지한다(좁으면 넘치는 부분은
+     가로 스크롤/확대축소로 보게 됨). */
+  .app-wrap{width:100%;padding:14px 10px 60px;min-width:1300px;transform-origin:0 0;}
+  /* 화면에서는 PC 폭을 넓게 써서 13개 열이 답답하지 않게 하고, A4 세로 비율은 실제
+     인쇄할 때만(@media print) 적용한다 — 화면 편집용 폭과 인쇄용 폭을 분리. */
+  .sheet-page{width:100%;max-width:1400px;margin:0 auto;background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:14px 16px;box-shadow:0 2px 10px rgba(0,0,0,.05);}
+  .view-tabs-row{display:flex;justify-content:center;margin-bottom:14px;position:relative;}
+  .my-sched-btn{position:absolute;right:0;top:50%;transform:translateY(-50%);min-height:34px;padding:0 16px;border-radius:9px;border:1px solid #2F7D5B;background:#2F7D5B;color:#fff;font-size:13px;font-weight:700;cursor:pointer;}
+  .my-sched-btn:hover{background:#25664A;border-color:#25664A;}
+  .my-chips{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 8px;}
+  .my-chips:empty{display:none;}
+  .my-chip{min-height:28px;padding:0 11px;border-radius:14px;border:1px solid var(--border-2);background:#fff;color:#555;font-size:12px;font-weight:700;cursor:pointer;}
+  .my-chip.on{background:#2F7D5B;border-color:#2F7D5B;color:#fff;}
+  .my-chip span{font-weight:400;opacity:.8;}
+  .my-month-head{font-size:12px;font-weight:800;color:#2F7D5B;padding:10px 0 4px;border-top:none !important;}
+  .view-tabs{display:flex;gap:5px;background:var(--cream-2);border-radius:12px;padding:4px;}
+  .view-tab{padding:10px 26px;border:none;background:transparent;border-radius:9px;font-size:15px;font-weight:800;color:var(--text-secondary);cursor:pointer;}
+  .view-tab.active{background:var(--brand);color:#fff;}
+  .nav-row{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:12px;flex-wrap:wrap;}
+  .nav-btn{min-height:30px;padding:0 12px;border-radius:8px;border:1px solid var(--brand);background:var(--brand);color:#fff;font-size:13px;font-weight:700;cursor:pointer;}
+  .nav-btn.ghost{background:#fff;color:var(--brand);}
+  .week-label{font-size:15px;font-weight:800;color:var(--text-primary);min-width:210px;text-align:center;}
+  /* 연도 표시(2026-11-10) — 주간 이동줄 왼쪽 빈자리에 크게. 좁은 화면에선 맨 위 한 줄 */
+  .nav-row{position:relative;}
+  .year-badge{position:absolute;left:4px;top:50%;transform:translateY(-50%);font-size:22px;font-weight:800;color:var(--brand-dark);letter-spacing:-.3px;white-space:nowrap;}
+  @media (max-width:760px){ .year-badge{position:static;transform:none;width:100%;text-align:center;order:-1;margin-bottom:-6px;} }
+  /* 마지막 최신화(엑셀 가져오기) 시각 — 수정기록/인쇄 버튼 왼쪽 */
+  .last-sync{font-size:11.5px;color:var(--text-secondary);white-space:nowrap;}
+  .toolbar{display:flex;justify-content:center;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+  /* 요청에 따라 달력(이전주/다음주)부터 색상/병합/인쇄 버튼까지 스크롤해도 위에 고정 */
+  .sticky-toolbar-wrap{position:sticky;top:0;z-index:40;background:var(--card-bg);padding-top:6px;margin-top:-6px;}
+  .tbtn{display:inline-flex;align-items:center;justify-content:center;text-align:center;min-height:28px;padding:0 10px;border-radius:7px;border:1px solid var(--border-2);background:var(--surface-tint);color:var(--text-secondary);font-size:12px;font-weight:700;cursor:pointer;}
+  .tbtn.primary{background:var(--brand);border-color:var(--brand);color:#fff;}
+  .edit-only{display:none;}
+  .app-wrap.editing .edit-only{display:inline-flex;}
+  /* th/td에 inline-flex를 주면 표 레이아웃에서 이탈해 셀 밖으로 튀어나와 보인다 —
+     표 칸(edit-only 삭제버튼 칸)만 table-cell로 되돌린다(위 규칙보다 구체적이라 이긴다). */
+  .app-wrap.editing th.edit-only, .app-wrap.editing td.edit-only{display:table-cell;}
+  table.sched{width:100%;border-collapse:collapse;font-size:12.5px;table-layout:fixed;min-width:1180px;transform-origin:0 0;}
+  table.sched th, table.sched td{border:1.5px solid #333;padding:6px 7px;text-align:center;vertical-align:middle;word-break:break-word;}
+  table.sched thead th{background:var(--cream-2);color:var(--brand-dark);font-weight:800;font-size:12px;}
+  table.sched td.day-cell{font-weight:800;background:var(--surface-tint);white-space:pre-line;font-size:12.5px;word-break:normal;}
+  table.sched td.weekend{color:var(--danger);}
+  /* 재고현황처럼 "박스" 느낌 없이 텍스트를 바로 클릭해서 고치는 방식(contenteditable).
+     appearance/outline을 명시적으로 꺼두지 않으면, 크롬이 빈 contenteditable을 자체
+     입력창처럼 테두리 있는 박스로 렌더링하는 경우가 있어 그것도 같이 막아둔다. */
+  .cell-in{width:100%;min-height:1.3em;border:none;outline:none;appearance:none;-webkit-appearance:none;background:transparent;text-align:center;font-size:12.5px;font-family:inherit;color:var(--text-primary);padding:2px;cursor:text;}
+  select.cell-in{cursor:pointer;-webkit-appearance:none;appearance:none;}
+  td.site-cell{text-align:left;}
+  .round-btn{width:20px;height:20px;border-radius:50%;border:1px solid var(--brand);background:#fff;color:var(--brand);font-size:13px;font-weight:800;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;}
+  .round-btn:hover{background:var(--brand);color:#fff;}
+  .round-btn.danger{border-color:var(--danger);color:var(--danger);}
+  .round-btn.danger:hover{background:var(--danger);color:#fff;}
+  .round-btn.note-btn{border-color:var(--warning);color:var(--warning);}
+  .round-btn.note-btn:hover{background:var(--warning);color:#fff;}
+  /* 시공예정상황 표 맨 우측 삭제 버튼만 절반 크기로 축소(시공일정 쪽 +/휴 버튼은 그대로) */
+  #forecastTable .round-btn.danger{width:10px;height:10px;font-size:8px;}
+  .day-add-wrap{margin-top:4px;display:flex;gap:3px;justify-content:center;}
+  .day-note-text{font-size:9.5px;font-weight:700;color:var(--warning);margin-top:3px;white-space:pre-line;}
+  .day-holiday-name{font-size:10.5px;font-weight:800;}
+  td.team-cell.outsource-on{background:var(--outsource-bg);}
+  td.team-cell.outsource-on .cell-in{color:#fff;}
+  td.team-cell.outsource-on .cell-in:focus{background:rgba(255,255,255,.15);}
+  .text-red-cell, .text-red-cell .cell-in{color:var(--danger) !important;}
+  .text-blue-cell, .text-blue-cell .cell-in{color:var(--blue-text) !important;}
+  /* 인쇄 미리보기(.print-table)도 화면(table.sched)과 같은 day-cell/주말 배경·글씨색을 쓰도록,
+     크기 관련 속성(font-size 등, table.sched는 1180px 고정폭 전용이라 인쇄와 충돌)은 빼고
+     색상만 공용 클래스로 분리해둔다 — table.sched td.day-cell/.weekend 규칙과 별개로 항상 적용됨. */
+  .day-cell{font-weight:800;background:var(--surface-tint);white-space:pre-line;word-break:normal;}
+  .weekend{color:var(--danger);}
+  /* 엑셀처럼: 사각형 영역 드래그 선택 + 채우기 핸들 드래그 + 영역 색칠 */
+  .fillable{position:relative;}
+  .fillable.range-selected{outline:2px solid #4C8BF5;outline-offset:-2px;}
+  .fillable.fill-target{outline:2px dashed #4C8BF5;outline-offset:-2px;}
+  /* 표의 바깥 테두리 밖으로 튀어나오지 않도록 셀 안쪽으로 inset(양수 값)해서 배치 */
+  .fill-handle{display:none;position:absolute;right:1px;bottom:1px;width:8px;height:8px;background:#4C8BF5;border:1px solid #fff;cursor:crosshair;z-index:5;}
+  .app-wrap.editing .fillable.sel-anchor .fill-handle{display:block;}
+  .color-swatch{width:20px;height:20px;border-radius:5px;border:1px solid var(--border-2);cursor:pointer;padding:0;}
+  .color-swatch.clear-swatch{background:#fff;color:var(--text-muted);font-size:9px;font-weight:800;}
+  tfoot td{background:#FCD5B4;font-weight:800;color:var(--brand-dark);}
+  .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:center;justify-content:center;z-index:1000;}
+  .modal-overlay.open{display:flex;}
+  .modal-box{background:#fff;border-radius:12px;padding:18px;width:300px;max-width:90vw;max-height:80vh;overflow:auto;}
+  .modal-box h3{margin:0 0 12px;font-size:15px;font-weight:800;}
+  .modal-close{background:none;border:none;font-size:20px;cursor:pointer;color:inherit;}
+  .modal-actions{display:flex;gap:8px;margin-top:14px;}
+  .modal-actions button{flex:1;min-height:32px;border-radius:7px;border:1px solid var(--border-2);background:var(--surface-tint);cursor:pointer;font-size:12.5px;font-weight:700;}
+  .modal-actions button.primary{background:var(--brand);border-color:var(--brand);color:#fff;}
+  /* 수정기록 목록 — 재고현황(BETA)의 수정기록 모달과 동일한 줄 스타일 */
+  .h-list{max-height:55vh;overflow-y:auto;margin:0 -18px;padding:0 18px;}
+  .h-line{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;padding:9px 0;border-top:1px solid var(--cream-2);font-size:12.5px;}
+  .h-line:first-child{border-top:none;}
+  .h-code{font-weight:800;color:var(--brand);flex-shrink:0;}
+  .h-change{font-weight:700;flex-shrink:0;}
+  .h-detail{color:var(--text-secondary);}
+  .h-editor{color:var(--text-muted);margin-left:auto;white-space:nowrap;}
+  input[type="text"], input[type="number"], select{border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:12.5px;font-family:inherit;}
+  #printRoot{position:fixed;left:-99999px;top:0;}
+  @media print{
+    @page{size:A4 portrait;margin:0;}
+    .no-print{display:none !important;}
+    html,body{background:#fff !important;}
+    /* 브라우저가 잉크 절약을 위해 기본적으로 배경색을 빼고 인쇄하는 것을 강제로 막는다 —
+       이게 없으면 미리보기(화면)에는 색이 보여도 실제 인쇄 결과물에는 배경색이 다 빠진다. */
+    *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important;color-adjust:exact !important;}
+    body.printing-schedule > *:not(#printRoot){display:none !important;}
+    body.printing-schedule #printRoot{position:static !important;left:auto !important;}
+    .print-page{page-break-after:always;break-after:page;}
+    .print-page:last-child{page-break-after:auto;break-after:auto;}
+  }
+  /* 자체 인쇄 미리보기 모달 — 일렉트론 인쇄창이 미리보기를 지원하지 않아서 대신 여기서 보여줌 */
+  .print-preview-overlay{display:none;position:fixed;inset:0;background:rgba(20,16,12,.72);z-index:3000;align-items:center;justify-content:center;padding:20px;}
+  .print-preview-overlay.open{display:flex;}
+  .print-preview-box{background:#5a5550;border-radius:12px;width:100%;max-width:960px;height:92vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4);}
+  .print-preview-head{display:flex;align-items:center;gap:10px;padding:14px 20px;background:#3d3934;color:#fff;flex-shrink:0;}
+  .print-preview-head h3{margin:0;font-size:14px;font-weight:800;}
+  .print-preview-head .cnt{font-size:12px;color:#cfc7bd;}
+  .print-preview-head .modal-close{margin-left:auto;color:#fff;}
+  .print-preview-scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:24px;display:flex;flex-direction:column;align-items:center;gap:20px;}
+  .print-preview-scroll .print-page{box-shadow:0 6px 24px rgba(0,0,0,.35);flex-shrink:0;}
+  .print-preview-foot{display:flex;gap:10px;justify-content:flex-end;padding:14px 20px;background:#3d3934;flex-shrink:0;}
+  .print-preview-foot button{min-height:38px;padding:0 20px;border-radius:8px;border:1px solid var(--border-2);background:var(--surface-tint);font-size:13px;font-weight:700;cursor:pointer;}
+  .print-page{width:210mm;background:#fff;padding:10mm 6mm;box-sizing:border-box;}
+  .print-page-inner{width:100%;}
+  .print-page h4{text-align:center;font-size:32px;font-weight:800;margin:0;color:var(--brand-dark);}
+  .print-page-head{position:relative;margin-bottom:8px;}
+  .print-page-head .print-page-date{position:absolute;right:0;top:8px;font-size:11px;font-weight:700;color:#666;}
+  /* 인쇄 표는 collapse 대신 separate(간격 0) + 각 칸이 자기 오른쪽/아래 선을 직접 그린다 — collapse에서는
+     축소 인쇄 시 1px보다 가늘어진 공유 선 위에 이웃 칸 배경색(녹색/노랑 등)이 덮여 색칠된 칸 사이 줄이 사라졌다. */
+  .print-table{width:100%;border-collapse:separate;border-spacing:0;border-top:1px solid #666;border-left:1px solid #666;}
+  .print-table th, .print-table td{border:0;border-right:1px solid #666;border-bottom:1px solid #666;padding:4px 6px;text-align:center;}
+  .print-table thead th{background:#eee;font-weight:800;}
+  .print-table tfoot td{background:#FCD5B4;font-weight:800;}
+  /* fitPrintPage가 화면 밖에서 측정한 높이와 실제 인쇄엔진 계산이 미세하게 달라 페이지
+     경계에 살짝 걸칠 때, 행(특히 맨 아래 합계 tfoot 행)이 반으로 잘려 찍히던 문제 — 행 자체가
+     페이지 경계에서 쪼개지지 않고 통째로 다음 페이지로 넘어가게 강제한다. */
+  .print-table tr{page-break-inside:avoid;break-inside:avoid;}
+  /* 시공예정상황 인쇄: 엑셀 행높이(16.5pt)를 그대로 고정폭으로 쓴다. 줄바꿈을 허용하면
+     긴 텍스트가 행을 늘려서 페이지당 줄 수 계산이 어긋나므로, 엑셀처럼 한 줄로 자른다. */
+  .print-table.forecast-fixed{table-layout:fixed;}
+  .print-table.forecast-fixed th, .print-table.forecast-fixed td{font-size:7.5px;padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  /* 우클릭/DEL 삭제 확인 — 팝업 alert 대신 클릭 위치 근처에 뜨는 작은 박스 */
+  .mv-label{display:block;font-size:12px;font-weight:700;margin:10px 0 4px;}
+  .mv-sel{width:100%;min-height:34px;border:1px solid var(--border-2);border-radius:7px;padding:4px 8px;font-size:13px;background:#fff;color:inherit;}
+  .mv-sel:disabled{opacity:.5;}
+  .mv-info{font-size:12.5px;background:var(--surface-tint);border-radius:8px;padding:8px 10px;line-height:1.5;word-break:break-all;}
+  .mv-msg{font-size:12px;color:var(--danger);margin-top:8px;min-height:1em;}
+  @media (pointer:coarse){ #schedBody .fillable{-webkit-touch-callout:none;} }
+  #cellCtxMenu{display:none;position:fixed;z-index:5001;background:#fff;border:1px solid var(--border-2);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:4px;min-width:130px;}
+  #cellCtxMenu button{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 10px;border-radius:5px;cursor:pointer;font-size:12.5px;white-space:pre;}
+  #cellCtxMenu button:hover{background:var(--surface-tint);}
+  #cellCtxMenu button.danger{color:var(--danger);}
+  #cellCopyToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:5002;background:rgba(30,30,30,.88);color:#fff;font-size:12.5px;padding:7px 14px;border-radius:16px;pointer-events:none;opacity:0;transition:opacity .15s;}
+  #cellCopyToast.show{opacity:1;}
+  #deleteConfirmBox{display:none;position:fixed;z-index:5000;background:#fff;border:1px solid var(--border-2);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.2);padding:10px;font-size:12.5px;max-width:200px;}
+  #deleteConfirmBox .dc-actions{display:flex;gap:6px;margin-top:8px;}
+  #deleteConfirmBox .dc-actions button{flex:1;min-height:26px;border-radius:6px;border:1px solid var(--border-2);background:var(--surface-tint);cursor:pointer;font-size:12px;font-weight:700;}
+  #deleteConfirmBox .dc-actions button.danger{background:var(--danger);border-color:var(--danger);color:#fff;}
+</style>
+<div class="app-wrap" id="appWrap">
+  <div class="sheet-page">
+    <div class="view-tabs-row no-print">
+      <div class="view-tabs">
+        <button type="button" class="view-tab active" id="viewTabSchedule" onclick="selectMainView('schedule')">시공일정</button>
+        <button type="button" class="view-tab" id="viewTabForecast" onclick="selectMainView('forecast')">시공예정상황</button>
+      </div>
+      <button type="button" class="my-sched-btn" onclick="openMyScheduleModal()" title="담당자가 나인 오늘 이후 시공일정">나의 시공예정</button>
+    </div>
+
+    <div id="scheduleView">
+      <div class="sticky-toolbar-wrap no-print">
+      <div class="nav-row no-print">
+        <div class="year-badge" id="yearBadge"></div>
+        <button type="button" class="nav-btn ghost" onclick="navWeek(-1)">◀ 이전주</button>
+        <div class="week-label week-cal-open" id="weekLabel" title="달력에서 날짜를 골라 그 주로 이동" onclick="openWeekCal()"></div>
+        <button type="button" class="nav-btn ghost" onclick="navWeek(1)">다음주 ▶</button>
+        <button type="button" class="nav-btn ghost week-cal-btn" title="달력에서 날짜를 골라 그 주로 이동" onclick="openWeekCal()"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg></button>
+        <input type="text" id="weekCalInput" tabindex="-1" aria-hidden="true">
+      </div>
+      <div class="toolbar no-print" style="justify-content:space-between;">
+        <div class="color-toolbar" style="display:none;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span style="font-size:11.5px;color:var(--text-muted);">셀 배경색</span>
+          <button type="button" class="color-swatch" style="background:#CCC0DA;" title="#CCC0DA" onmousedown="event.preventDefault()" onclick="applyHighlight('#CCC0DA')"></button>
+          <button type="button" class="color-swatch" style="background:#FFFF00;" title="#FFFF00" onmousedown="event.preventDefault()" onclick="applyHighlight('#FFFF00')"></button>
+          <button type="button" class="color-swatch" style="background:#EBF1DE;" title="#EBF1DE" onmousedown="event.preventDefault()" onclick="applyHighlight('#EBF1DE')"></button>
+          <button type="button" class="color-swatch" style="background:#00FFFF;" title="#00FFFF" onmousedown="event.preventDefault()" onclick="applyHighlight('#00FFFF')"></button>
+          <button type="button" class="color-swatch" style="background:#FCD5B4;" title="#FCD5B4" onmousedown="event.preventDefault()" onclick="applyHighlight('#FCD5B4')"></button>
+          <button type="button" class="color-swatch" style="background:#FFFFFF;" title="#FFFFFF" onmousedown="event.preventDefault()" onclick="applyHighlight('#FFFFFF')"></button>
+          <button type="button" class="color-swatch clear-swatch" title="배경 지우기" onmousedown="event.preventDefault()" onclick="applyHighlight(null)">X</button>
+          <span style="width:1px;background:var(--border-2);align-self:stretch;margin:0 6px;"></span>
+          <span style="font-size:11.5px;color:var(--text-muted);">글씨색</span>
+          <button type="button" class="color-swatch" style="background:#000000;" title="검정" onmousedown="event.preventDefault()" onclick="applyFontColor('#000000')"></button>
+          <button type="button" class="color-swatch" style="background:#C0392B;" title="빨강" onmousedown="event.preventDefault()" onclick="applyFontColor('#C0392B')"></button>
+          <button type="button" class="color-swatch clear-swatch" title="글씨색 지우기" onmousedown="event.preventDefault()" onclick="applyFontColor(null)">X</button>
+          <span style="width:1px;background:var(--border-2);align-self:stretch;margin:0 6px;"></span>
+          <button type="button" class="tbtn" onmousedown="event.preventDefault()" onclick="mergeSelectedCells()" title="선택한 영역을 병합/해제합니다">병합</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-left:auto;align-items:center;">
+          <span class="last-sync" id="lastSyncSchedule"></span>
+          <button type="button" class="tbtn edit-only" onclick="openScheduleExcelUpload()" title="관리자 탭 데이터관리의 시공일정 엑셀 가져오기와 같은 기능">엑셀업로드</button>
+          <button type="button" class="tbtn" onclick="openScheduleHistoryModal()">수정기록</button>
+          <button type="button" class="tbtn" onclick="openPrintSelectModal()">인쇄</button>
+        </div>
+      </div>
+      </div>
+      <table class="sched">
+        <thead>
+          <tr>
+            <th style="width:6%;">일자</th><th style="width:6%;">담당자</th><th style="width:9%;">업체</th>
+            <th style="width:14%;">현장</th><th style="width:9%;">수급자재</th><th style="width:8%;">재고자재</th>
+            <th style="width:5%;">m2</th><th style="width:6%;">수량(BOX)</th><th style="width:5%;">평</th>
+            <th style="width:6%;">시공(BOX)</th><th style="width:6%;">시공평수</th><th style="width:6%;">반품수량</th>
+            <th style="width:9%;">시공팀</th><th class="edit-only no-print" style="width:22px;"></th>
+          </tr>
+        </thead>
+        <tbody id="schedBody"></tbody>
+        <tfoot>
+          <tr>
+            <td colspan="7">합계(이번 주)</td>
+            <td id="sumBox">-</td><td id="sumPy">-</td><td id="sumInstallBox">-</td>
+            <td id="sumInstallPy">-</td><td id="sumReturn">-</td><td></td><td class="edit-only no-print"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div id="forecastView" style="display:none;">
+      <h3 style="text-align:center;font-size:16px;font-weight:800;color:var(--brand-dark);margin:0 0 12px;">시공일정예정</h3>
+      <div class="sticky-toolbar-wrap no-print">
+      <div class="toolbar no-print" style="justify-content:space-between;">
+        <div class="color-toolbar" style="display:none;gap:8px;align-items:center;flex-wrap:wrap;">
+          <span style="font-size:11.5px;color:var(--text-muted);">셀 배경색</span>
+          <button type="button" class="color-swatch" style="background:#CCC0DA;" title="#CCC0DA" onmousedown="event.preventDefault()" onclick="applyHighlight('#CCC0DA')"></button>
+          <button type="button" class="color-swatch" style="background:#FFFF00;" title="#FFFF00" onmousedown="event.preventDefault()" onclick="applyHighlight('#FFFF00')"></button>
+          <button type="button" class="color-swatch" style="background:#EBF1DE;" title="#EBF1DE" onmousedown="event.preventDefault()" onclick="applyHighlight('#EBF1DE')"></button>
+          <button type="button" class="color-swatch" style="background:#00FFFF;" title="#00FFFF" onmousedown="event.preventDefault()" onclick="applyHighlight('#00FFFF')"></button>
+          <button type="button" class="color-swatch" style="background:#FCD5B4;" title="#FCD5B4" onmousedown="event.preventDefault()" onclick="applyHighlight('#FCD5B4')"></button>
+          <button type="button" class="color-swatch" style="background:#FFFFFF;" title="#FFFFFF" onmousedown="event.preventDefault()" onclick="applyHighlight('#FFFFFF')"></button>
+          <button type="button" class="color-swatch clear-swatch" title="배경 지우기" onmousedown="event.preventDefault()" onclick="applyHighlight(null)">X</button>
+          <span style="width:1px;background:var(--border-2);align-self:stretch;margin:0 6px;"></span>
+          <span style="font-size:11.5px;color:var(--text-muted);">글씨색</span>
+          <button type="button" class="color-swatch" style="background:#000000;" title="검정" onmousedown="event.preventDefault()" onclick="applyFontColor('#000000')"></button>
+          <button type="button" class="color-swatch" style="background:#C0392B;" title="빨강" onmousedown="event.preventDefault()" onclick="applyFontColor('#C0392B')"></button>
+          <button type="button" class="color-swatch clear-swatch" title="글씨색 지우기" onmousedown="event.preventDefault()" onclick="applyFontColor(null)">X</button>
+          <span style="width:1px;background:var(--border-2);align-self:stretch;margin:0 6px;"></span>
+          <button type="button" class="tbtn" onmousedown="event.preventDefault()" onclick="mergeSelectedCells()" title="선택한 영역을 병합/해제합니다">병합</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-left:auto;align-items:center;">
+          <select id="forecastManagerFilterSel" onchange="onForecastManagerFilterChange()" style="height:32px;border:1px solid var(--border-2);border-radius:6px;padding:0 8px;font-size:12.5px;">
+            <option value="">담당자 전체</option>
+          </select>
+          <button type="button" class="tbtn primary edit-only" onclick="addForecastRow()">+ 행 추가</button>
+          <span class="last-sync" id="lastSyncForecast"></span>
+          <button type="button" class="tbtn" onclick="openScheduleHistoryModal()">수정기록</button>
+          <button type="button" class="tbtn" onclick="printForecast()">인쇄</button>
+        </div>
+      </div>
+      </div>
+      <table class="sched" id="forecastTable">
+        <thead>
+          <tr>
+            <th style="width:4%;">No</th>
+            <th style="width:6%;">상담날짜</th>
+            <th style="width:10%;">예정일정</th>
+            <th style="width:5%;">담당</th>
+            <th style="width:10%;">업체</th>
+            <th style="width:29%;">현장</th>
+            <th style="width:13%;">수급자재</th>
+            <th style="width:9%;">재고자재</th>
+            <th style="width:6%;">특이사항</th><th class="edit-only no-print" style="width:1.22px;"></th>
+          </tr>
+        </thead>
+        <tbody id="forecastBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- 휴무자 등록(날짜별) 모달 -->
+<div class="modal-overlay" id="dayNoteModal">
+  <div class="modal-box" style="width:280px;">
+    <h3>휴무자 등록 <span id="dayNoteModalLabel" style="font-weight:400;font-size:12px;color:var(--text-muted);"></span></h3>
+    <textarea id="dayNoteModalText" style="width:100%;min-height:100px;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12.5px;font-family:inherit;resize:vertical;"></textarea>
+    <div class="modal-actions">
+      <button type="button" onclick="closeDayNoteModal()">취소</button>
+      <button type="button" class="primary" onclick="saveDayNoteModal()">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 일정 이동 모달 (모바일 길게누르기 / PC 우클릭 '일정 이동') -->
+<div class="modal-overlay" id="moveModal">
+  <div class="modal-box" style="width:320px;">
+    <h3>해당 일정을 이동시키겠습니까?</h3>
+    <div id="moveModalInfo" class="mv-info"></div>
+    <label class="mv-label" for="moveStartSel">이동할 날짜</label>
+    <select id="moveStartSel" class="mv-sel" onchange="_onMoveStartChange()"></select>
+    <label class="mv-label" for="moveDay2Sel">2일차 날짜 (이틀 현장일 때)</label>
+    <select id="moveDay2Sel" class="mv-sel"></select>
+    <div id="moveModalMsg" class="mv-msg"></div>
+    <div class="modal-actions">
+      <button type="button" onclick="closeMoveModal()">취소</button>
+      <button type="button" class="primary" id="moveOkBtn" onclick="confirmMove()">이동</button>
+    </div>
+  </div>
+</div>
+
+<!-- 인쇄할 주 선택 모달 -->
+<div class="modal-overlay" id="printSelectModal">
+  <div class="modal-box" style="width:320px;">
+    <h3>인쇄할 주 선택</h3>
+    <div id="printSelectList" style="display:flex;flex-direction:column;gap:2px;"></div>
+    <div class="modal-actions">
+      <button type="button" onclick="closePrintSelectModal()">취소</button>
+      <button type="button" class="primary" onclick="proceedToPrintPreview()">미리보기</button>
+    </div>
+  </div>
+</div>
+
+<!-- 인쇄 미리보기 -->
+<div class="print-preview-overlay" id="printPreviewModal">
+  <div class="print-preview-box">
+    <div class="print-preview-head">
+      <h3>인쇄 미리보기</h3>
+      <span class="cnt" id="printPreviewCount"></span>
+      <button type="button" class="modal-close" onclick="closePrintPreview()">&times;</button>
+    </div>
+    <div class="print-preview-scroll" id="printPreviewScroll"></div>
+    <div class="print-preview-foot">
+      <button type="button" onclick="closePrintPreview()">취소</button>
+      <button type="button" onclick="confirmPrint()">인쇄</button>
+    </div>
+  </div>
+</div>
+<div id="printRoot"></div>
+
+<!-- 수정기록 — 시공일정/시공예정상황 공용, 둘 다 같은 창에서 [태그]로 구분해서 보여준다 -->
+<div class="modal-overlay" id="scheduleHistoryModal">
+  <div class="modal-box" style="width:420px;">
+    <h3 style="display:flex;align-items:center;justify-content:space-between;">수정기록<button type="button" class="modal-close" onclick="closeScheduleHistoryModal()">&times;</button></h3>
+    <div class="h-list" id="scheduleHistoryLog">
+      <div class="h-line" style="color:var(--text-muted);border-top:none;">아직 기록이 없습니다 — 시공일정/시공예정상황을 수정하면 여기 쌓입니다.</div>
+    </div>
+  </div>
+</div>
+
+<!-- 나의 시공예정(2026-12-21) — 담당자 = 로그인한 본인, 오늘부터 6개월. 줄을 누르면 그 주로 이동 -->
+<div class="modal-overlay" id="myScheduleModal">
+  <div class="modal-box" style="width:auto;min-width:460px;max-width:94vw;">
+    <h3 style="display:flex;align-items:center;justify-content:space-between;"><span id="myScheduleTitle">나의 시공예정</span><button type="button" class="modal-close" onclick="closeMyScheduleModal()">&times;</button></h3>
+    <div class="my-chips" id="myScheduleChips"></div>
+    <div class="h-list" id="myScheduleList"></div>
+  </div>
+</div>
+
+<!-- 우클릭/DEL 삭제 확인 박스 (팝업 대신 클릭 위치 근처에 뜸) -->
+<div id="deleteConfirmBox">
+  <div id="deleteConfirmMsg"></div>
+  <div class="dc-actions">
+    <button type="button" onclick="_cancelDeleteConfirm()">취소</button>
+    <button type="button" class="danger" onclick="_confirmDeleteConfirm()">삭제</button>
+  </div>
+</div>
+
+
+<script>
+  // ── 공용 알림창/확인창 (네이티브 alert()/confirm() 대체) ──
+  // ★ PC앱(Electron)에서 네이티브 alert()/confirm() 창을 닫고 나면 그 뒤로 입력칸에 키보드 입력이
+  //   안 먹는 버그가 있다(클릭하면 커서는 보이는데 글자가 안 써짐, 다른 창을 한 번 눌렀다 돌아오면
+  //   풀림 — 예: 견적서 저장 확인 후 파일명 입력 불가). 그래서 네이티브 창은 아예 띄우지 않고
+  //   페이지 안에 직접 그린 창을 쓴다.
+  //   - alert(msg): 전역으로 교체했다. 호출부는 그대로 두면 되고, 창이 떠 있는 동안에도 코드는
+  //     멈추지 않고 다음 줄로 계속 진행된다(알림은 순서대로 하나씩 표시).
+  //   - confirm(msg): 결과를 동기로 돌려줄 수가 없어 교체가 불가능하다 → 호출부에서
+  //     `if (!await appConfirm(msg)) return;` 처럼 쓴다(감싸는 함수는 async여야 함).
+  //   Enter = 확인/예, Esc = 닫기/아니요.
+  (function () {
+    if (window.appConfirm) return;
+    const queue = [];
+    let current = null, root = null, msgEl = null, noBtn = null, yesBtn = null;
+
+    function build() {
+      root = document.createElement('div');
+      root.id = 'appDialog';
+      root.style.cssText = 'display:none;position:fixed;inset:0;z-index:30010;background:rgba(0,0,0,0.45);align-items:center;justify-content:center;padding:16px;box-sizing:border-box;';
+      root.innerHTML =
+        '<div style="background:#fff;border-radius:14px;width:90%;max-width:360px;padding:24px;box-shadow:0 8px 40px rgba(0,0,0,0.18);box-sizing:border-box;">' +
+          '<p id="appDialogMsg" style="margin:0 0 18px;font-size:13.5px;line-height:1.6;color:#222;white-space:pre-line;word-break:keep-all;overflow-wrap:anywhere;"></p>' +
+          '<div style="display:flex;gap:8px;">' +
+            '<button type="button" id="appDialogNo" style="flex:1;padding:10px 0;border:1px solid #ddd;border-radius:8px;background:#fff;color:#666;cursor:pointer;font-size:13px;">아니요</button>' +
+            '<button type="button" id="appDialogYes" style="flex:1;padding:10px 0;border:none;border-radius:8px;background:var(--brand,#3b6fd8);color:#fff;font-weight:700;cursor:pointer;font-size:13px;">예</button>' +
+          '</div>' +
+        '</div>';
+      document.body.appendChild(root);
+      msgEl = root.querySelector('#appDialogMsg');
+      noBtn = root.querySelector('#appDialogNo');
+      yesBtn = root.querySelector('#appDialogYes');
+      noBtn.onclick = () => close(false);
+      yesBtn.onclick = () => close(true);
+    }
+
+    function next() {
+      if (current || !queue.length) return;
+      if (!document.body) { document.addEventListener('DOMContentLoaded', next, { once: true }); return; }
+      if (!root) build();
+      current = queue.shift();
+      msgEl.textContent = current.msg;
+      noBtn.style.display = current.isConfirm ? '' : 'none';
+      yesBtn.textContent = current.isConfirm ? '예' : '확인';
+      root.style.display = 'flex';
+    }
+
+    function close(ok) {
+      const item = current;
+      current = null;
+      if (root) root.style.display = 'none';
+      if (item && item.resolve) item.resolve(!!ok);
+      next();
+    }
+
+    // 창이 떠 있는 동안 Enter/Esc는 창이 먼저 가로챈다(아래 입력칸/폼으로 새지 않게).
+    // 포커스는 옮기지 않는다 — alert() 직후 호출부가 입력칸에 focus()를 주는 경우가 많아서.
+    document.addEventListener('keydown', function (e) {
+      if (!current) return;
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        close(e.key === 'Enter');
+      }
+    }, true);
+
+    const toText = (m) => (m === undefined || m === null) ? '' : String(m);
+    window.alert = function (msg) {
+      queue.push({ msg: toText(msg), isConfirm: false });
+      next();
+    };
+    window.appConfirm = function (msg) {
+      return new Promise((resolve) => {
+        queue.push({ msg: toText(msg), isConfirm: true, resolve });
+        next();
+      });
+    };
+  })();
+</script>
+<script>
+// ── 상태 ──
+let currentUser = null;
+let canEdit = false;
+let entries = [];            // 현재 주에 걸쳐있는 시공일정 문서(파이어스토어 doc) 배열
+let dayNotes = {};           // 날짜별 휴무자 등록 텍스트 { 'YYYY-MM-DD': text }
+let dayColors = {};          // 날짜별 요일칸 배경색 { 'YYYY-MM-DD': '#hex' }
+let holidayMap = {};         // 공휴일 { 'YYYY-MM-DD': '이름' } — 예약관리 탭과 같은 소스(Firestore settings/holidays), boot() 시 1회만 조회
+let weekStart = null;        // 이번 주 월요일(Date 객체, 로컬자정)
+let currentView = 'schedule'; // 'schedule' | 'forecast'
+let forecastEntries = [];    // 시공예정상황 문서 배열(날짜 그룹 없음)
+let _forecastLoaded = false;
+let _forecastManagerFilter = ''; // 담당자 필터(상단 드롭다운) — ''=전체
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// Alt+Enter로 넣은 줄바꿈(\n)을 <br>로 바꿔서, 저장된 값을 다시 화면에 그릴 때도
+// 줄바꿈이 그대로 보이게 한다(cell-in처럼 편집 가능한 칸에서만 사용).
+function escMultiline(s){ return esc(s).replace(/\n/g, '<br>'); }
+// contenteditable 안의 <br>은 textContent로 읽으면 그냥 사라져버려서(공백조차 안 남음)
+// Alt+Enter로 넣은 줄바꿈이 저장 시 통째로 없어지는 원인이 된다 — <br>을 실제 줄바꿈
+// 문자로 바꿔가며 텍스트를 읽는다.
+function _cellText(el){
+  if (!el) return '';
+  let text = '';
+  (function walk(node){
+    if (node.nodeType === 3) { text += node.nodeValue; return; }
+    if (node.nodeName === 'BR') { text += '\n'; return; }
+    node.childNodes && node.childNodes.forEach(walk);
+  })(el);
+  return text;
+}
+function fmtNum(n){ return (n === null || n === undefined || n === '' || isNaN(n) || n === 0) ? '-' : String(n); }
+function round2(n){ return Math.round(n * 100) / 100; }
+
+// ── 날짜 유틸 ──
+function toDateKey(d){
+  const y = d.getFullYear(), m = String(d.getMonth()+1).padStart(2,'0'), dd = String(d.getDate()).padStart(2,'0');
+  return y + '-' + m + '-' + dd;
+}
+function mondayOf(d){
+  const nd = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const day = nd.getDay(); // 0=일 ... 6=토
+  const diff = (day === 0 ? -6 : 1 - day); // 월요일 기준
+  nd.setDate(nd.getDate() + diff);
+  return nd;
+}
+const WEEKDAY_KO = ['일','월','화','수','목','금','토'];
+// day-cell 안에서 쓰는 버전 — 날짜/요일을 각각 별도 블록(div)으로 나눠서, 그 아래 붙는
+// +/휴무 버튼이 항상 "요일" 줄 다음(그 아래)에 오도록 구조적으로 보장한다.
+function dayLabelHtml(d){
+  const holidayName = holidayMap[toDateKey(d)];
+  return (holidayName ? '<div class="day-holiday-name">' + esc(holidayName) + '</div>' : '')
+    + '<div class="day-num">' + (d.getMonth()+1) + '/' + d.getDate() + '</div>'
+    + '<div class="day-dow">(' + WEEKDAY_KO[d.getDay()] + ')</div>';
+}
+// 토/일 또는 공휴일이면 빨간 글씨(.weekend 클래스, CSS는 위쪽 table.sched td.weekend 참고)
+function isRedDay(d){
+  return d.getDay() === 0 || d.getDay() === 6 || !!holidayMap[toDateKey(d)];
+}
+// 드롭다운/인쇄 제목처럼 한 줄로 표시해야 하는 곳에 쓰는 버전.
+// 주(월~일)의 연도 표시 — 해가 걸치는 주는 "2026~2027년"
+function yearLabelOf(days){
+  const a = days[0].getFullYear(), b = days[days.length-1].getFullYear();
+  return a === b ? a + '년' : a + '~' + b + '년';
+}
+// 마지막 최신화(엑셀 가져오기) 시각 표시: yy/mm/dd HH:MM
+function _fmtSync(ms){
+  if (!ms) return '';
+  const d = new Date(ms), p = n => String(n).padStart(2,'0');
+  return '마지막 최신화 ' + p(d.getFullYear()%100) + '/' + p(d.getMonth()+1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+async function loadLastSync(){
+  try {
+    const r = await _parentRequest('getLastSync', {});
+    document.getElementById('lastSyncSchedule').textContent = _fmtSync(r && r.scheduleAtMs);
+    document.getElementById('lastSyncForecast').textContent = _fmtSync(r && r.forecastAtMs);
+  } catch(e) { /* 표시만 생략 */ }
+}
+// 연도 없이 적힌 예정일(예: "1/10")은 작년/올해/내년 중 오늘과 가장 가까운 날짜로 본다
+//   — 11월에 적은 "1/10"이 올해 1월로 계산돼 목록 맨 위로 가던 문제 (2026-11-10)
+function _nearestYearTs(monthIdx, day){
+  const now = Date.now(), y = new Date().getFullYear();
+  let best = null;
+  [y-1, y, y+1].forEach(yy => { const t = new Date(yy, monthIdx, day).getTime(); if (best === null || Math.abs(t-now) < Math.abs(best-now)) best = t; });
+  return best;
+}
+function dayLabelInline(d){
+  return (d.getMonth()+1) + '/' + d.getDate() + ' (' + WEEKDAY_KO[d.getDay()] + ')';
+}
+function weekDates(monday){
+  const out = [];
+  for (let i = 0; i < 7; i++) { const d = new Date(monday); d.setDate(d.getDate()+i); out.push(d); }
+  return out;
+}
+
+// 엑셀업로드 — 업로드 창은 부모(ERP)에 있는 데이터관리 '시공일정 엑셀 가져오기'를 그대로 띄운다(로직 한 곳).
+function openScheduleExcelUpload(){
+  if (!canEdit) return;
+  try { window.parent.postMessage({ type: 'scheduleOpenExcelUpload' }, '*'); } catch(e) {}
+}
+// ── 부모(ERP)와의 파이어스토어 브릿지 ──
+let _schedReqSeq = 0;
+const _schedPending = {};
+function _parentRequest(action, payload){
+  return new Promise((resolve, reject) => {
+    const reqId = 's' + (++_schedReqSeq) + '_' + Date.now();
+    _schedPending[reqId] = { resolve, reject };
+    try { window.parent.postMessage({ type: 'scheduleRequest', reqId, action, payload }, '*'); }
+    catch(e) { delete _schedPending[reqId]; reject(e); return; }
+    setTimeout(() => { if (_schedPending[reqId]) { delete _schedPending[reqId]; reject(new Error('응답 시간 초과')); } }, 20000);
+  });
+}
+window.addEventListener('message', (e) => {
+  const data = e.data;
+  if (data && data.type === 'scheduleInit') {
+    currentUser = data.userId;
+    canEdit = !!data.canEdit;
+    if (data.themeVars) { const root = document.documentElement; Object.keys(data.themeVars).forEach(k => { if (data.themeVars[k]) root.style.setProperty(k, data.themeVars[k]); }); }
+    boot();
+    return;
+  }
+  if (!data || data.type !== 'scheduleResponse') return;
+  const p = _schedPending[data.reqId];
+  if (!p) return;
+  delete _schedPending[data.reqId];
+  if (data.ok) p.resolve(data.result); else p.reject(new Error((data.result && data.result.message) || '요청 실패'));
+});
+
+// ★ 2026-11-26 ERP를 새로고침했고 직전 화면이 시공일정표였으면 보던 주·화면(시공일정/시공예정상황)·스크롤을
+//   되살린다(새로고침 후 첫 로딩 1회만 — 탭을 그냥 다시 들어온 경우는 기존대로 이번 주부터).
+function _schedReloadState(){
+  try {
+    const pw = window.parent;
+    if (pw && pw !== window && pw._erpIsReload && pw._erpReloadTab === 'scheduleTab' && !pw._erpSchedRestored) {
+      pw._erpSchedRestored = true;
+      return { week: sessionStorage.getItem('schedWeek') || '', view: sessionStorage.getItem('schedView') || '', scroll: sessionStorage.getItem('schedScroll') || '' };
+    }
+  } catch(e) {}
+  return null;
+}
+function _schedApplyScroll(v){
+  if (!v) return;
+  const [x, y] = v.split(',').map(n => parseInt(n, 10) || 0);
+  const t0 = Date.now();
+  (function tick(){
+    const se = document.scrollingElement || document.documentElement;
+    if ((se.scrollHeight - window.innerHeight >= y - 4 && se.scrollWidth - window.innerWidth >= x - 4) || Date.now() - t0 > 4000) { window.scrollTo(x, y); return; }
+    setTimeout(tick, 150);
+  })();
+}
+(function(){
+  let pending = false;
+  window.addEventListener('scroll', () => {
+    if (pending) return; pending = true;
+    setTimeout(() => { pending = false; try { sessionStorage.setItem('schedScroll', Math.round(window.scrollX) + ',' + Math.round(window.scrollY)); } catch(e) {} }, 250);
+  }, { passive: true });
+})();
+async function boot(){
+  document.getElementById('appWrap').classList.toggle('editing', canEdit);
+  const _rs = _schedReloadState();
+  weekStart = mondayOf(new Date());
+  if (_rs && /^\d{4}-\d{2}-\d{2}$/.test(_rs.week)) { const p = _rs.week.split('-').map(Number); weekStart = mondayOf(new Date(p[0], p[1] - 1, p[2])); }
+  try { await _parentRequest('pruneOld', {}); } catch(e) { /* 조용히 무시 - 다음에 다시 시도됨 */ }
+  try { holidayMap = await _parentRequest('getHolidays', {}); } catch(e) { holidayMap = {}; }
+  loadLastSync();
+  await loadWeek();
+  if (_rs && _rs.view === 'forecast') { selectMainView('forecast'); setTimeout(() => _schedApplyScroll(_rs.scroll), 600); }
+  else if (_rs) _schedApplyScroll(_rs.scroll);
+}
+
+// ── 화면 전환: 시공일정 / 시공예정상황 ──
+function selectMainView(view){
+  currentView = view;
+  try { sessionStorage.setItem('schedView', view); } catch(e) {}
+  document.getElementById('viewTabSchedule').classList.toggle('active', view === 'schedule');
+  document.getElementById('viewTabForecast').classList.toggle('active', view === 'forecast');
+  document.getElementById('scheduleView').style.display = view === 'schedule' ? '' : 'none';
+  document.getElementById('forecastView').style.display = view === 'forecast' ? '' : 'none';
+  clearSelection();
+  if (view === 'forecast') {
+    if (_forecastLoaded) renderForecast(); else loadForecast();
+  } else {
+    renderWeek(weekDates(weekStart));
+  }
+}
+
+async function loadWeek(){
+  try { sessionStorage.setItem('schedWeek', toDateKey(weekStart)); } catch(e) {}
+  const days = weekDates(weekStart);
+  const from = toDateKey(days[0]), to = toDateKey(days[6]);
+  document.getElementById('weekLabel').textContent = dayLabelInline(days[0]) + ' ~ ' + dayLabelInline(days[6]);
+  document.getElementById('yearBadge').textContent = yearLabelOf(days);
+  try {
+    entries = await _parentRequest('getEntries', { from, to });
+  } catch(e) { entries = []; showAlertSafe('일정 불러오기 실패: ' + e.message); }
+  try {
+    const noteRows = await _parentRequest('getDayNotes', { dates: days.map(toDateKey) });
+    dayNotes = {};
+    dayColors = {};
+    noteRows.forEach(r => { dayNotes[r.date] = r.text; if (r.color) dayColors[r.date] = r.color; });
+  } catch(e) { dayNotes = {}; }
+  renderWeek(days);
+}
+function showAlertSafe(msg){ try { alert(msg); } catch(e){} }
+
+// ── 날짜 기본색(흰색/민트 격일) — 엑셀 가져오기 때 칸 배경으로 같이 저장돼 있지만 "데이터"가 아니라
+//   그 날짜의 기본색이다. 일정을 옮기거나 붙여넣을 때 이 색은 따라가지 않고 도착 날짜의 기본색으로 바뀐다.
+//   노랑(2일차)·보라(선양중) 등 그 외 색은 표시용 데이터라 그대로 따라간다. (2026-11-12)
+const _MARKER_COLORS = new Set(['#FFFF00', '#CCC0DA']); // 2일차, 선양중
+const _knownDayColors = new Set(['#EBF1DE']);
+let _dayColorCache = {}; // 화면 밖 날짜의 요일칸 색 { date: '#hex' | '' }
+function _normColor(c){ return String(c || '').trim().toUpperCase(); }
+function _isWhite(c){ const n = _normColor(c); return !n || n === '#FFFFFF' || n === '#FFF' || n === 'WHITE'; }
+function _isBaseColor(c){
+  const n = _normColor(c);
+  if (_isWhite(n)) return true;
+  if (_MARKER_COLORS.has(n)) return false;
+  if (_knownDayColors.has(n)) return true;
+  return Object.keys(dayColors).some(k => _normColor(dayColors[k]) === n);
+}
+function _baseColorOf(date){
+  const c = (date in dayColors) ? dayColors[date] : (_dayColorCache[date] || '');
+  return (c && !_isWhite(c) && !_MARKER_COLORS.has(_normColor(c))) ? c : '';
+}
+async function _ensureDayColors(dates){
+  const need = dates.filter(d => d && !(d in dayColors) && !(d in _dayColorCache));
+  if (!need.length) return;
+  try {
+    const rows = await _parentRequest('getDayNotes', { dates: need });
+    rows.forEach(r => {
+      _dayColorCache[r.date] = r.color || '';
+      if (r.color && !_MARKER_COLORS.has(_normColor(r.color)) && !_isWhite(r.color)) _knownDayColors.add(_normColor(r.color));
+    });
+  } catch(e) {}
+}
+// 날짜 기본색은 빼고 표시색만 남긴 뒤, 도착 날짜 기본색을 깐다.
+function _translateHl(hl, toDate){
+  const out = {};
+  const base = _baseColorOf(toDate);
+  GRID_FIELDS.forEach(f => {
+    if (f === 'day') return;
+    const c = (hl || {})[f];
+    if (c && !_isBaseColor(c)) out[f] = c;
+    else if (base) out[f] = base;
+  });
+  return out;
+}
+function _isMarkerRow(en, color){ return Object.values(en.highlightMap || {}).some(c => _normColor(c) === color); }
+function _addDays(key, n){ const d = new Date(key + 'T00:00:00'); d.setDate(d.getDate() + n); return toDateKey(d); }
+function _keyLabel(key){ const d = new Date(key + 'T00:00:00'); return (d.getMonth()+1) + '/' + d.getDate() + ' (' + WEEKDAY_KO[d.getDay()] + ')'; }
+function _siteKey(rows){
+  const pick = (f) => { for (const r of rows) { const v = _oneLine(r[f]); if (v) return v.replace(/\s+/g, ''); } return ''; };
+  const site = pick('site');
+  return site ? (pick('company') + '|' + site) : '';
+}
+// 같은 날짜 안에서 병합으로 묶인 줄 = 하나의 현장
+function _siteGroupIn(list, id){
+  const day = list.slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+  let i1 = day.findIndex(x => x.id === id);
+  if (i1 < 0) return [];
+  let i2 = i1;
+  const linked = (a, b) => Object.keys(a.mergeMap || {}).some(f => f !== 'day' && a.mergeMap[f] && (b.mergeMap || {})[f] === a.mergeMap[f]);
+  while (i1 > 0 && linked(day[i1], day[i1 - 1])) i1--;
+  while (i2 < day.length - 1 && linked(day[i2], day[i2 + 1])) i2++;
+  return day.slice(i1, i2 + 1);
+}
+
+// ── 일정 이동 — 모바일: 칸을 꾹 누르면 / PC: 우클릭 메뉴 '일정 이동' ──
+let _move = null; // { day1:[entries], day2:[entries]|null }
+let _lp = null, _lpFiredAt = 0;
+document.addEventListener('touchstart', (e) => {
+  _lpCancel();
+  if (e.touches.length !== 1 || currentView !== 'schedule' || !canEdit) return;
+  const td = e.target.closest && e.target.closest('#schedBody .fillable');
+  if (!td || td.dataset.field === 'day') return;
+  const tr = td.closest('tr[data-id]');
+  const id = tr && tr.dataset.id;
+  if (!id || !entries.some(x => x.id === id)) return;
+  const t = e.touches[0];
+  _lp = { x: t.clientX, y: t.clientY, timer: setTimeout(() => {
+    _lp = null;
+    _lpFiredAt = Date.now();
+    try { window.getSelection().removeAllRanges(); } catch(err) {}
+    try { if (navigator.vibrate) navigator.vibrate(30); } catch(err) {}
+    openMoveModal(id);
+  }, 550) };
+}, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!_lp) return;
+  const t = e.touches[0];
+  if (e.touches.length !== 1 || !t || Math.abs(t.clientX - _lp.x) > 10 || Math.abs(t.clientY - _lp.y) > 10) _lpCancel();
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  _lpCancel();
+  if (Date.now() - _lpFiredAt < 800 && e.cancelable) e.preventDefault(); // 손 뗄 때 칸 편집으로 들어가지 않게
+}, { passive: false });
+document.addEventListener('touchcancel', () => _lpCancel(), { passive: true });
+function _lpCancel(){ if (_lp) { clearTimeout(_lp.timer); _lp = null; } }
+
+async function openMoveModal(id){
+  if (!canEdit) return;
+  const en = entries.find(x => x.id === id);
+  if (!en) return;
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (typeof _hideCellMenu === 'function') _hideCellMenu();
+  const modal = document.getElementById('moveModal');
+  const info = document.getElementById('moveModalInfo');
+  const startSel = document.getElementById('moveStartSel');
+  const d2Sel = document.getElementById('moveDay2Sel');
+  document.getElementById('moveModalMsg').textContent = '';
+  info.textContent = '불러오는 중...';
+  startSel.innerHTML = ''; d2Sel.innerHTML = '';
+  startSel.disabled = d2Sel.disabled = true;
+  document.getElementById('moveOkBtn').disabled = true;
+  _move = null;
+  modal.classList.add('open');
+  // 이틀 현장(2일차가 다음 주일 수도 있음)을 찾으려고 앞뒤 2주를 따로 읽는다.
+  let near = [];
+  try { near = await _parentRequest('getEntries', { from: _addDays(en.date, -14), to: _addDays(en.date, 14) }); } catch(e) { near = entries.slice(); }
+  if (!near.some(x => x.id === id)) near.push(en);
+  const byDate = {};
+  near.forEach(x => { (byDate[x.date] = byDate[x.date] || []).push(x); });
+  const pressed = _siteGroupIn(byDate[en.date], id);
+  const key = _siteKey(pressed);
+  const pressedIsDay2 = pressed.some(r => _isMarkerRow(r, '#FFFF00'));
+  let day1 = pressed, day2 = null;
+  if (key) {
+    // 같은 업체+현장의 다른 날짜 묶음 중 가장 가까운 것(1일차=노랑 아님, 2일차=노랑)
+    const findNear = (dir, wantYellow) => {
+      for (let k = 1; k <= 14; k++) {
+        const dk = _addDays(en.date, dir * k);
+        const list = byDate[dk] || [];
+        for (const x of list) {
+          const g = _siteGroupIn(list, x.id);
+          if (g[0].id !== x.id) continue;
+          if (_siteKey(g) === key && g.some(r => _isMarkerRow(r, '#FFFF00')) === wantYellow) return g;
+        }
+      }
+      return null;
+    };
+    if (pressedIsDay2) { const d1 = findNear(-1, false); if (d1) { day1 = d1; day2 = pressed; } }
+    else day2 = findNear(1, true);
+  }
+  _move = { day1, day2 };
+  const d1Date = day1[0].date;
+  const siteRow = day1.find(r => _oneLine(r.site)) || day1[0];
+  info.innerHTML = '<b>' + esc(_oneLine(siteRow.company) || '-') + '</b> ' + esc(_oneLine(siteRow.site))
+    + '<br>현재: ' + _keyLabel(d1Date) + (day2 ? ' + 2일차 ' + _keyLabel(day2[0].date) : '') + (day1.length > 1 ? ' · ' + day1.length + '줄(병합)' : '');
+  // 이동할 날짜: 오늘(또는 현재 날짜 중 이른 쪽)부터 오늘+90일
+  const today = toDateKey(new Date());
+  const from = d1Date < today ? d1Date : today;
+  const last = _addDays(today, 90);
+  let html = '<option value="">날짜 선택</option>';
+  for (let k = 0; k < 500; k++) {
+    const dk = _addDays(from, k);
+    if (dk > last) break;
+    html += '<option value="' + dk + '">' + _keyLabel(dk) + (dk === d1Date ? ' · 현재' : '') + '</option>';
+  }
+  startSel.innerHTML = html;
+  startSel.disabled = false;
+  _onMoveStartChange();
+}
+function _onMoveStartChange(){
+  if (!_move) return;
+  const start = document.getElementById('moveStartSel').value;
+  const d2Sel = document.getElementById('moveDay2Sel');
+  document.getElementById('moveOkBtn').disabled = !start;
+  const had2 = !!_move.day2;
+  if (!start) { d2Sel.innerHTML = '<option value="">이동할 날짜를 먼저 고르세요</option>'; d2Sel.disabled = true; return; }
+  const gap = had2 ? Math.round((new Date(_move.day2[0].date + 'T00:00:00') - new Date(_move.day1[0].date + 'T00:00:00')) / 86400000) : 0;
+  const prev = d2Sel.value;
+  let html = '<option value="">' + (had2 ? '2일차 없음 (기존 2일차 삭제)' : '없음 (하루 현장)') + '</option>';
+  for (let k = 1; k <= 30; k++) { const dk = _addDays(start, k); html += '<option value="' + dk + '">' + _keyLabel(dk) + '</option>'; }
+  d2Sel.innerHTML = html;
+  d2Sel.disabled = false;
+  if (prev && prev > start && prev <= _addDays(start, 30)) d2Sel.value = prev;
+  else if (had2 && gap > 0) d2Sel.value = _addDays(start, gap);
+}
+function closeMoveModal(){ document.getElementById('moveModal').classList.remove('open'); _move = null; }
+async function confirmMove(){
+  if (!_move || !canEdit) return;
+  const start = document.getElementById('moveStartSel').value;
+  const d2 = document.getElementById('moveDay2Sel').value;
+  const msg = document.getElementById('moveModalMsg');
+  if (!start) { msg.textContent = '이동할 날짜를 골라주세요.'; return; }
+  if (d2 && d2 <= start) { msg.textContent = '2일차는 이동할 날짜 이후여야 합니다.'; return; }
+  const { day1, day2 } = _move;
+  const okBtn = document.getElementById('moveOkBtn');
+  okBtn.disabled = true;
+  msg.textContent = '';
+  try {
+    await _ensureDayColors([day1[0].date, start, d2].concat(day2 ? [day2[0].date] : []).filter(Boolean));
+    // 도착 날짜의 기존 줄 뒤에 붙인다(묶음 안 순서 유지).
+    const lastOrder = async (date, excludeIds) => {
+      let list = [];
+      try { list = await _parentRequest('getEntries', { from: date, to: date }); } catch(e) { list = entries.filter(x => x.date === date); }
+      return list.filter(x => !excludeIds.has(x.id)).reduce((mx, x) => Math.max(mx, x.order || 0), 0);
+    };
+    const moveGroup = async (group, toDate) => {
+      if (group[0].date === toDate) return;
+      let o = await lastOrder(toDate, new Set(group.map(x => x.id)));
+      for (const r of group) {
+        await _parentRequest('saveEntryFields', { id: r.id, fields: { date: toDate, order: ++o, highlightMap: _translateHl(r.highlightMap, toDate) } });
+      }
+    };
+    await moveGroup(day1, start);
+    let d2Note = '';
+    if (d2) {
+      if (day2) { await moveGroup(day2, d2); d2Note = ' + 2일차 ' + _keyLabel(d2); }
+      else {
+        // 새 2일차: 같은 현장 줄을 노란색(2일차)으로 만든다. 수량(m2/BOX)은 1일차와 이중 집계되지 않게 비운다.
+        let o = await lastOrder(d2, new Set());
+        const midMap = {}; const stamp = Date.now(); let seq = 0;
+        for (const r of day1) {
+          const hl = {};
+          GRID_FIELDS.forEach(f => { if (f !== 'day') hl[f] = '#FFFF00'; });
+          const mm = {};
+          Object.keys(r.mergeMap || {}).forEach(f => { const old = r.mergeMap[f]; if (old) mm[f] = midMap[old] || (midMap[old] = 'm' + stamp + '_' + (++seq)); });
+          const ne = { date: d2, manager: r.manager || '', company: r.company || '', site: r.site || '', suppliedMaterial: r.suppliedMaterial || '', stockMaterial: r.stockMaterial || '', m2: 0, boxQty: 0, installBox: 0, team: r.team || '', order: ++o, highlightMap: hl };
+          if (r.fontColorMap) ne.fontColorMap = Object.assign({}, r.fontColorMap);
+          if (Object.keys(mm).length) ne.mergeMap = mm;
+          await _parentRequest('saveEntry', { id: null, entry: ne });
+        }
+        d2Note = ' + 2일차 ' + _keyLabel(d2) + ' 추가';
+      }
+    } else if (day2) {
+      for (const r of day2) await _parentRequest('deleteEntry', { id: r.id });
+      d2Note = ' (기존 2일차 ' + _keyLabel(day2[0].date) + ' 삭제)';
+    }
+    const siteRow = day1.find(r => _oneLine(r.site)) || day1[0];
+    logHistory('<span class="h-code">' + esc('[시공일정] ' + _entryLabel(siteRow)) + '</span><span class="h-change">일정 이동</span><span class="h-detail">' + esc(_keyLabel(day1[0].date) + ' → ' + _keyLabel(start) + d2Note) + '</span>');
+    closeMoveModal();
+    await loadWeek();
+  } catch(e) {
+    msg.textContent = '이동 실패: ' + e.message;
+    okBtn.disabled = false;
+  }
+}
+
+function navWeek(delta){
+  weekStart.setDate(weekStart.getDate() + delta * 7);
+  loadWeek();
+}
+
+// ── 달력에서 날짜를 골라 그 주로 바로 이동(2026-12-07) — 부모 ERP의 One UI 날짜 선택과 같은 모양.
+//   완료/바깥 클릭으로 닫힐 때 고른 날짜의 주(월~일)로 이동, 취소면 그대로.
+window.applyOneUIDatePicker = function(el, opts) {
+  if (typeof flatpickr === 'undefined' || !el) return null;
+  if (flatpickr.l10ns && flatpickr.l10ns.ko) flatpickr.localize(flatpickr.l10ns.ko);
+  let _snapshotVal = el.value;
+  const fp = flatpickr(el, Object.assign({
+    dateFormat: 'Y-m-d',
+    disableMobile: true, // ★ 얘 없으면 모바일에선 flatpickr가 자동으로 자체 팝업을 포기하고
+                          //   다시 브라우저 기본(네이티브) 달력으로 넘겨버린다 — 정작 이 작업이
+                          //   필요한 모바일에서 One UI 스타일이 하나도 안 보이게 되는 셈이라 필수.
+    closeOnSelect: false,
+    onDayCreate: function(dObj, dStr, fpInst, dayElem) {
+      const dow = dayElem.dateObj.getDay();
+      if (dow === 0) dayElem.classList.add('oneui-sun');
+      else if (dow === 6) dayElem.classList.add('oneui-sat');
+    },
+    onOpen: function(selectedDates, dateStr, fpInst) {
+      _snapshotVal = fpInst.input.value; // 취소 시 되돌릴 기준값을 열 때마다 다시 스냅샷
+    },
+    onReady: function(selectedDates, dateStr, fpInst) {
+      fpInst.calendarContainer.classList.add('oneui-cal');
+      const footer = document.createElement('div');
+      footer.className = 'oneui-cal-footer';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button'; cancelBtn.textContent = '취소';
+      const sep = document.createElement('div');
+      sep.className = 'oneui-cal-sep';
+      const doneBtn = document.createElement('button');
+      doneBtn.type = 'button'; doneBtn.className = 'oneui-cal-done'; doneBtn.textContent = '완료';
+      cancelBtn.onclick = function() { fpInst.setDate(_snapshotVal || null, true); fpInst.close(); };
+      doneBtn.onclick = function() { fpInst.close(); };
+      footer.appendChild(cancelBtn); footer.appendChild(sep); footer.appendChild(doneBtn);
+      fpInst.calendarContainer.appendChild(footer);
+
+      // ★ 연도 칸(cur-year)은 flatpickr가 만든 일반 input이라 월 드롭다운(select)과 달리
+      //   브라우저가 휠 스크롤을 자동으로 지원해주지 않는다 — 월처럼 휠/드래그로 연도가
+      //   바뀌도록 직접 붙여준다(값 스핀 화살표는 계속 숨겨둔 채로, 제스처로만 이동).
+      //   jumpToDate는 선택된 날짜는 건드리지 않고 화면에 보이는 연/월만 이동시킨다.
+      const yearInput = fpInst.calendarContainer.querySelector('input.cur-year');
+      if (yearInput) {
+        yearInput.addEventListener('wheel', function(e) {
+          e.preventDefault();
+          const delta = e.deltaY > 0 ? 1 : -1;
+          fpInst.jumpToDate(new Date(fpInst.currentYear + delta, fpInst.currentMonth, 1));
+        }, { passive: false });
+
+        // 모바일: 삼성 One UI처럼 연도 칸을 위/아래로 드래그하면 24px당 1년씩 이동
+        let dragStartY = null, dragBaseYear = null;
+        yearInput.addEventListener('touchstart', function(e) {
+          dragStartY = e.touches[0].clientY;
+          dragBaseYear = fpInst.currentYear;
+        }, { passive: true });
+        yearInput.addEventListener('touchmove', function(e) {
+          if (dragStartY === null) return;
+          e.preventDefault();
+          const diff = dragStartY - e.touches[0].clientY; // 위로 드래그 = 양수
+          const steps = Math.trunc(diff / 24);
+          const newYear = dragBaseYear + steps;
+          if (newYear !== fpInst.currentYear) {
+            fpInst.jumpToDate(new Date(newYear, fpInst.currentMonth, 1));
+          }
+        }, { passive: false });
+        yearInput.addEventListener('touchend', function() { dragStartY = null; dragBaseYear = null; });
+      }
+    }
+  }, opts || {}));
+  return fp;
+};
+let _weekCalFp = null;
+function openWeekCal(){
+  if (typeof flatpickr === 'undefined') { alert('달력을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'); return; }
+  if (!_weekCalFp) {
+    _weekCalFp = window.applyOneUIDatePicker(document.getElementById('weekCalInput'), {
+      positionElement: document.getElementById('weekLabel'),
+      onClose: function(sel){
+        const d = sel && sel[0];
+        if (!d) return;
+        const m = mondayOf(d);
+        if (m.getTime() === weekStart.getTime()) return;
+        weekStart = m;
+        loadWeek();
+      }
+    });
+  }
+  // 지금 보고 있는 주의 월요일(이번 주면 오늘)을 선택된 상태로 연다
+  const today = new Date(); today.setHours(0,0,0,0);
+  const end = new Date(weekStart); end.setDate(end.getDate() + 6);
+  _weekCalFp.setDate((today >= weekStart && today <= end) ? today : weekStart, false);
+  _weekCalFp.open();
+}
+
+// 선택 영역/필드 값에 색을 입혀야 할 때, 지정한 필드에 수동으로 고른 글씨색이 있으면
+// 그 색으로 감싼 span을 만들고, 없으면 원래 텍스트를 그대로 반환한다.
+// (컬럼 기본색 — 시공(BOX)/시공평수 파랑, 수급자재/반품수량 빨강 — 은 CSS !important로
+//  깔려있는데, span 자체의 인라인 style은 부모의 !important와 무관하게 항상 이긴다.)
+function cellHtml(en, field, value, extraAttr){
+  const fc = (en.fontColorMap || {})[field];
+  const innerText = escMultiline(value);
+  const inner = fc ? ('<span style="color:' + fc + ';">' + innerText + '</span>') : innerText;
+  if (!canEdit) return '<div class="cell-in"' + (extraAttr||'') + '>' + inner + '</div>'; // 보기 전용 — 입력/저장 불가(복사만)
+  return '<div class="cell-in" contenteditable="true"' + (extraAttr||'') + ' onblur="updateField(\'' + en.id + '\',\'' + field + '\',_parseFieldValue(\'' + field + '\',_cellText(this)))">' + inner + '</div>';
+}
+// cellHtml의 인쇄용(읽기전용) 버전 — contenteditable/onblur 없이 같은 글씨색 규칙만 재사용.
+function _coloredTextForPrint(en, field, value){
+  const fc = (en.fontColorMap || {})[field];
+  const innerText = escMultiline(value);
+  return fc ? ('<span style="color:' + fc + ';">' + innerText + '</span>') : innerText;
+}
+// ── 화면(renderWeek)과 인쇄(buildPrintWeekHtml) 공용: 한 일정(entry) 행의 담당자~시공팀
+//    칸 HTML을 만든다. 병합(rowSpan/colSpan)·배경색(highlightMap)·강제색(수급자재/반품수량
+//    빨강, 시공(BOX)/시공평수 파랑)·외주 배경이 화면과 인쇄에서 어긋나지 않도록 이 함수
+//    하나로만 계산한다 — 예전엔 인쇄가 이 로직을 통째로 다시 구현하다가 병합/외주배경/주말
+//    빨간글씨가 다 빠진 채로 드리프트됐던 문제가 있었다.
+//    forPrint=false(화면): contenteditable + fill-handle 포함. forPrint=true(인쇄): 읽기전용 텍스트.
+function _buildEntryFieldCells(en, idx, rows, forPrint){
+  const py = round2((en.boxQty||0) * (en.m2||0) / 3.24);
+  const installPy = round2((en.installBox||0) * (en.m2||0) / 3.24);
+  const returnQty = round2((en.boxQty||0) - (en.installBox||0));
+  const hl = en.highlightMap || {};
+  const hs = (field) => hl[field] ? ' style="background:' + hl[field] + ';"' : '';
+  const mrg = {};
+  GRID_FIELDS.forEach(f => { mrg[f] = _mergeCell(rows, idx, f, GRID_FIELDS, SCHEDULE_VISUAL_COL); });
+  const sp = (field) => _spanAttr(mrg[field]);
+  const idAttr = forPrint ? '' : (' data-id="' + en.id + '"');
+  const FH = forPrint ? '' : '<span class="fill-handle"></span>';
+  const editable = (field, value, extraAttr) => forPrint
+    ? _coloredTextForPrint(en, field, value)
+    : (cellHtml(en, field, value, extraAttr) + FH);
+
+  let html = '';
+  if (!mrg.manager.skip) html += '<td class="fillable" data-field="manager"' + idAttr + hs('manager') + sp('manager') + '>' + editable('manager', en.manager) + '</td>';
+  if (!mrg.company.skip) html += '<td class="fillable" data-field="company"' + idAttr + hs('company') + sp('company') + '>' + editable('company', en.company) + '</td>';
+  if (!mrg.site.skip) html += '<td class="fillable site-cell" data-field="site"' + idAttr + hs('site') + sp('site') + '>' + editable('site', en.site) + '</td>';
+  if (!mrg.suppliedMaterial.skip) html += '<td class="fillable text-red-cell" data-field="suppliedMaterial"' + idAttr + hs('suppliedMaterial') + sp('suppliedMaterial') + '>' + editable('suppliedMaterial', en.suppliedMaterial) + '</td>';
+  if (!mrg.stockMaterial.skip) html += '<td class="fillable" data-field="stockMaterial"' + idAttr + hs('stockMaterial') + sp('stockMaterial') + '>' + editable('stockMaterial', en.stockMaterial) + '</td>';
+  if (!mrg.m2.skip) html += '<td class="fillable" data-field="m2"' + idAttr + hs('m2') + sp('m2') + '>' + editable('m2', en.m2||'', ' inputmode="decimal"') + '</td>';
+  if (!mrg.boxQty.skip) html += '<td class="fillable" data-field="boxQty"' + idAttr + hs('boxQty') + sp('boxQty') + '>' + editable('boxQty', en.boxQty||'', ' inputmode="decimal"') + '</td>';
+  if (!mrg.py.skip) html += '<td class="fillable" data-field="py"' + idAttr + hs('py') + sp('py') + '>' + fmtNum(py) + '</td>';
+  if (!mrg.installBox.skip) html += '<td class="fillable text-blue-cell" data-field="installBox"' + idAttr + hs('installBox') + sp('installBox') + '>' + editable('installBox', en.installBox||'', ' inputmode="decimal"') + '</td>';
+  if (!mrg.installPy.skip) html += '<td class="fillable text-blue-cell" data-field="installPy"' + idAttr + hs('installPy') + sp('installPy') + '>' + fmtNum(installPy) + '</td>';
+  if (!mrg.returnQty.skip) html += '<td class="fillable text-red-cell" data-field="returnQty"' + idAttr + hs('returnQty') + sp('returnQty') + '>' + fmtNum(returnQty) + '</td>';
+  if (!mrg.team.skip) html += '<td class="fillable team-cell' + (isOutsource(en.team) ? ' outsource-on' : '') + '" data-field="team"' + idAttr + (isOutsource(en.team)?'':hs('team')) + sp('team') + '>' + editable('team', en.team) + '</td>';
+  return { html, py, installPy, returnQty };
+}
+
+function renderWeek(days){
+  const tbody = document.getElementById('schedBody');
+  const byDay = {};
+  days.forEach(d => byDay[toDateKey(d)] = []);
+  entries.forEach(en => { if (byDay[en.date]) byDay[en.date].push(en); });
+  Object.keys(byDay).forEach(k => byDay[k].sort((a,b) => (a.order||0) - (b.order||0)));
+
+  let html = '';
+  let sumBox=0, sumPy=0, sumInstallBox=0, sumInstallPy=0, sumReturn=0;
+
+  days.forEach(d => {
+    const key = toDateKey(d);
+    const rows = byDay[key];
+    const isWeekend = isRedDay(d);
+    const rowspan = Math.max(rows.length, 1);
+    const addBtn = '<div class="day-add-wrap edit-only no-print">'
+      + '<button type="button" class="round-btn" title="이 날짜에 일정 추가" onclick="addRowForDay(\'' + key + '\')">+</button>'
+      + '<button type="button" class="round-btn note-btn" title="휴무자 등록" onclick="openDayNoteModal(\'' + key + '\')">휴</button>'
+      + '</div>'
+      + (dayNotes[key] ? '<div class="day-note-text">' + esc(dayNotes[key]) + '</div>' : '');
+    const dayHl = dayColors[key] ? ' style="background:' + dayColors[key] + ';"' : '';
+    // 요청에 따라 요일칸도 다른 칸처럼 드래그 선택 + 색상 툴바로 색을 칠할 수 있어야 해서
+    // .fillable에 포함시킨다. 날짜 자체는 문서(entry)가 아니라 data-date로 따로 들고 있고,
+    // tr의 data-id는(그리드 매칭용으로) 그 날 첫 일정의 id를, 일정이 없는 날은 날짜 문자열
+    // 자체를 임시 id로 쓴다(실제 문서가 없어 삭제 시도해도 조용히 무시됨).
+    if (!rows.length) {
+      // colspan으로 한 칸에 합치면 그 구간만 세로 구분선이 안 그어져 보이므로,
+      // 데이터 있는 행과 똑같이 칸을 다 나누고 "일정 없음"은 현장 칸에만 표시한다.
+      html += '<tr data-id="' + key + '">'
+        + '<td class="day-cell fillable' + (isWeekend?' weekend':'') + '" data-field="day" data-date="' + key + '" rowspan="1"' + dayHl + '>' + dayLabelHtml(d) + addBtn + '<span class="fill-handle"></span></td>'
+        // 빈 칸도 선택 가능(.fillable)하게 — 이 날짜로 붙여넣을 시작 칸을 고를 수 있도록(값 없음, data-id=날짜)
+        + GRID_FIELDS.slice(1).map(f => '<td class="fillable' + (f === 'site' ? ' site-cell' : '') + '" data-field="' + f + '" data-id="' + key + '"'
+            + (f === 'site' ? ' style="color:var(--text-muted);font-size:10px;">일정 없음' : '>') + '</td>').join('')
+        + '</tr>';
+      return;
+    }
+    rows.forEach((en, idx) => {
+      html += '<tr data-id="' + en.id + '">';
+      if (idx === 0) html += '<td class="day-cell fillable' + (isWeekend?' weekend':'') + '" data-field="day" data-date="' + key + '" rowspan="' + rowspan + '"' + dayHl + '>' + dayLabelHtml(d) + addBtn + '<span class="fill-handle"></span></td>';
+      const cells = _buildEntryFieldCells(en, idx, rows, false);
+      sumBox += en.boxQty||0; sumPy += cells.py; sumInstallBox += en.installBox||0; sumInstallPy += cells.installPy; sumReturn += cells.returnQty;
+      html += cells.html;
+      html += '<td class="edit-only no-print"><button type="button" class="round-btn danger" title="삭제" onclick="deleteRowsById([\'' + en.id + '\'], event.clientX, event.clientY)">&minus;</button></td>';
+      html += '</tr>';
+    });
+  });
+  tbody.innerHTML = html;
+  document.getElementById('sumBox').textContent = fmtNum(sumBox);
+  document.getElementById('sumPy').textContent = fmtNum(round2(sumPy));
+  document.getElementById('sumInstallBox').textContent = fmtNum(sumInstallBox);
+  document.getElementById('sumInstallPy').textContent = fmtNum(round2(sumInstallPy));
+  document.getElementById('sumReturn').textContent = fmtNum(sumReturn);
+  _rebuildGridIndex();
+  clearSelection();
+  updateColorToolbarVisibility();
+}
+
+function isOutsource(team){ return String(team||'').indexOf('외주') !== -1; }
+
+// ── 현재 화면(시공일정/시공예정상황)에 맞는 데이터/저장 방식을 돌려준다 ──
+// 드래그선택·채우기·복사붙여넣기·색칠 로직은 이 컨텍스트만 보고 동작하므로 두 화면에서 그대로 재사용된다.
+function activeCtx(){
+  if (currentView === 'forecast') {
+    return {
+      fields: FORECAST_FIELDS,
+      visualCol: FORECAST_VISUAL_COL,
+      entries: forecastEntries,
+      save: (id, field, value) => _parentRequest('saveForecastEntry', { id, field, value }),
+      remove: (id) => _parentRequest('deleteForecastEntry', { id }),
+      render: renderForecast
+    };
+  }
+  return {
+    fields: GRID_FIELDS,
+    visualCol: SCHEDULE_VISUAL_COL,
+    entries: entries,
+    save: (id, field, value) => _parentRequest('saveEntry', { id, field, value }),
+    remove: (id) => _parentRequest('deleteEntry', { id }),
+    render: () => renderWeek(weekDates(weekStart))
+  };
+}
+
+async function updateField(id, field, value){
+  const ctx = activeCtx();
+  const en = ctx.entries.find(x => x.id === id);
+  if (!en) return;
+  const before = en[field];
+  en[field] = value;
+  try { await ctx.save(id, field, value); _logFieldEdit(en, field, before, value); } catch(e) { showAlertSafe('저장 실패: ' + e.message); }
+  ctx.render();
+}
+// X 삭제버튼 대신: 선택 영역을 드래그한 뒤 DEL/Backspace, 또는 셀 우클릭으로 행을 삭제한다.
+// 브라우저 기본 confirm() 팝업 대신, 클릭/커서 위치 근처에 뜨는 작은 박스로 확인받는다.
+let _pendingDeleteIds = null;
+function _showDeleteConfirm(ids, x, y){
+  _pendingDeleteIds = ids;
+  const box = document.getElementById('deleteConfirmBox');
+  document.getElementById('deleteConfirmMsg').textContent = ids.length > 1 ? (ids.length + '개 항목을 삭제할까요?') : '이 항목을 삭제할까요?';
+  box.style.display = 'block';
+  const bw = box.offsetWidth || 180, bh = box.offsetHeight || 70;
+  box.style.left = Math.max(4, Math.min(x, window.innerWidth - bw - 4)) + 'px';
+  box.style.top = Math.max(4, Math.min(y, window.innerHeight - bh - 4)) + 'px';
+}
+function _cancelDeleteConfirm(){
+  _pendingDeleteIds = null;
+  document.getElementById('deleteConfirmBox').style.display = 'none';
+}
+async function _confirmDeleteConfirm(){
+  const ids = _pendingDeleteIds;
+  _cancelDeleteConfirm();
+  if (!ids || !ids.length) return;
+  const ctx = activeCtx();
+  const labels = ids.map(id => { const en = ctx.entries.find(x => x.id === id); return en ? _entryLabel(en) : ''; }).filter(Boolean);
+  try {
+    await Promise.all(ids.map(id => ctx.remove(id)));
+    ids.forEach(id => {
+      const idx = ctx.entries.findIndex(x => x.id === id);
+      if (idx !== -1) ctx.entries.splice(idx, 1);
+    });
+    ctx.render();
+    _logRowDelete(labels);
+  } catch(e) { showAlertSafe('삭제 실패: ' + e.message); }
+}
+function deleteRowsById(ids, x, y){
+  if (!ids.length) return;
+  _showDeleteConfirm(ids, x, y);
+}
+
+// ── 일정 추가 — 요일칸 안의 동그란 + 버튼을 누르면 그 날짜로 바로 추가(모달 없음) ──
+async function addRowForDay(date){
+  const newEntry = {
+    date, manager:'', company:'', site:'', suppliedMaterial:'', stockMaterial:'',
+    m2:0, boxQty:0, installBox:0, team:'',
+    order: Date.now()
+  };
+  try {
+    const id = await _parentRequest('saveEntry', { id: null, entry: newEntry });
+    newEntry.id = id;
+    entries.push(newEntry);
+    renderWeek(weekDates(weekStart));
+    _logRowAdd(newEntry);
+  } catch(e) { showAlertSafe('추가 실패: ' + e.message); }
+}
+
+// ── 휴무자 등록(날짜별) ──
+let _dayNoteModalDate = null;
+function openDayNoteModal(date){
+  _dayNoteModalDate = date;
+  document.getElementById('dayNoteModalLabel').textContent = dayLabelInline(new Date(date));
+  document.getElementById('dayNoteModalText').value = dayNotes[date] || '';
+  document.getElementById('dayNoteModal').classList.add('open');
+}
+function closeDayNoteModal(){
+  document.getElementById('dayNoteModal').classList.remove('open');
+  _dayNoteModalDate = null;
+}
+async function saveDayNoteModal(){
+  const date = _dayNoteModalDate;
+  if (!date) return;
+  const text = document.getElementById('dayNoteModalText').value;
+  try {
+    await _parentRequest('saveDayNote', { date, text });
+    dayNotes[date] = text;
+    closeDayNoteModal();
+    renderWeek(weekDates(weekStart));
+  } catch(e) { showAlertSafe('저장 실패: ' + e.message); }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  시공예정상황 — 날짜 그룹 없이 자유 입력 표(전부 텍스트). 드래그선택/채우기/복사붙여넣기/
+//  색칠은 activeCtx()를 통해 시공일정과 동일한 엔진을 그대로 공유한다.
+// ══════════════════════════════════════════════════════════════
+const FORECAST_FIELDS = ['consultDate','scheduledDate','manager','company','site','suppliedMaterial','stockMaterial','note'];
+// 실제 표에서 그 필드가 몇 번째 "보이는" 열인지(일자/No 열 다음부터). 시공일정은 평/시공평수/
+// 반품수량처럼 계산으로만 나오는 열이 중간에 끼어있어서 필드 배열 순서와 실제 열 번호가
+// 어긋난다 — 가로 병합 시 colspan을 정확히 계산하고, 계산열을 건너뛰는 병합을 막기 위해 필요.
+const FORECAST_VISUAL_COL = { consultDate:1, scheduledDate:2, manager:3, company:4, site:5, suppliedMaterial:6, stockMaterial:7, note:8 };
+async function loadForecast(){
+  try { forecastEntries = await _parentRequest('getForecastEntries', {}); } catch(e) { forecastEntries = []; showAlertSafe('시공예정상황 불러오기 실패: ' + e.message); }
+  _forecastLoaded = true;
+  renderForecast();
+}
+// "예정일정" 텍스트에서 가까운 순으로 정렬하기 위한 대략적인 날짜값 추출.
+// 자유 텍스트라 "2026/10/22"처럼 정확한 날짜도 있고 "8/초이후", "9/중~말", "6~7월로"처럼
+// 애매한 표현도 섞여있어서, 정확한 날짜는 그대로 쓰고 애매한 건 월 + 초/중/말 힌트로
+// 대충의 날짜를 만들어 정렬 기준으로만 쓴다(저장되는 값 자체는 원문 그대로 안 건드림).
+// 날짜를 전혀 못 읽으면 맨 뒤로 보낸다.
+function _forecastDateSortKey(text){
+  const s = String(text || '').trim();
+  if (!s) return Infinity;
+  let m = s.match(/(\d{2,4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+  if (m) {
+    let y = parseInt(m[1], 10); if (y < 100) y += 2000;
+    return new Date(y, parseInt(m[2], 10) - 1, parseInt(m[3], 10)).getTime();
+  }
+  // "26/10말"(연도/월+초중말), "10/7~8"(월/일)처럼 숫자 두 개가 슬래시 등으로 붙어있는 경우 —
+  // ★ 예전엔 바로 아래 느슨한 단일 숫자 매칭이 "26/10말"의 "26"을 월로 잘못 읽어서(26>12라 무효
+  //   판정) 정렬 안 되고 맨 뒤로 밀려버리는 버그가 있었다. 앞 숫자가 12 초과면 연도(2자리→20xx),
+  //   12 이하면 월로 구분해서 먼저 처리한다.
+  m = s.match(/(\d{1,4})[\/\-.](\d{1,2})\s*(초|중|말)?/);
+  if (m) {
+    const a = parseInt(m[1], 10);
+    const b = parseInt(m[2], 10);
+    if (a > 12 && b >= 1 && b <= 12) {
+      const y = a < 100 ? 2000 + a : a;
+      const dayHint = { '초': 5, '중': 15, '말': 25 }[m[3]] || 15;
+      return new Date(y, b - 1, dayHint).getTime();
+    }
+    if (a >= 1 && a <= 12) {
+      const day = (b >= 1 && b <= 31) ? b : 15;
+      return _nearestYearTs(a - 1, day);
+    }
+  }
+  m = s.match(/(\d{1,2})\s*월?\s*(초|중|말)?/);
+  if (m) {
+    const mo = parseInt(m[1], 10);
+    if (mo >= 1 && mo <= 12) {
+      const dayHint = { '초': 5, '중': 15, '말': 25 }[m[2]] || 15;
+      return _nearestYearTs(mo - 1, dayHint);
+    }
+  }
+  return Infinity;
+}
+// 담당자 필터 드롭다운 옵션을 현재 데이터 기준으로 다시 채운다(선택값은 유지, 목록에서
+// 사라진 담당자를 선택 중이었으면 전체로 되돌림).
+// 담당자 드롭다운 고정 표시 순서(실제 조직 순서) — 여기 없는 이름은 이 순서 뒤에
+// 가나다순으로 붙는다(새 담당자가 생겨도 목록에서 안 빠지도록).
+const FORECAST_MANAGER_ORDER = ['임윤호', '김호준', '최은용', '김진재', '심현보'];
+function _populateForecastManagerFilter(){
+  const sel = document.getElementById('forecastManagerFilterSel');
+  if (!sel) return;
+  const managers = Array.from(new Set(forecastEntries.map(e => String(e.manager || '').trim()).filter(Boolean)))
+    .sort((a, b) => {
+      const ia = FORECAST_MANAGER_ORDER.indexOf(a), ib = FORECAST_MANAGER_ORDER.indexOf(b);
+      const ra = ia === -1 ? FORECAST_MANAGER_ORDER.length : ia;
+      const rb = ib === -1 ? FORECAST_MANAGER_ORDER.length : ib;
+      return ra !== rb ? ra - rb : a.localeCompare(b, 'ko');
+    });
+  sel.innerHTML = '<option value="">담당자 전체</option>' + managers.map(m => '<option value="' + esc(m) + '">' + esc(m) + '</option>').join('');
+  sel.value = managers.includes(_forecastManagerFilter) ? _forecastManagerFilter : '';
+  _forecastManagerFilter = sel.value;
+}
+function onForecastManagerFilterChange(){
+  const sel = document.getElementById('forecastManagerFilterSel');
+  _forecastManagerFilter = sel ? sel.value : '';
+  renderForecast();
+}
+function renderForecast(){
+  const tbody = document.getElementById('forecastBody');
+  _populateForecastManagerFilter();
+  // 예정일정 기준 가까운 순으로 항상 자동 정렬(같은 날짜면 등록 순서 유지).
+  const filtered = _forecastManagerFilter
+    ? forecastEntries.filter(e => String(e.manager || '').trim() === _forecastManagerFilter)
+    : forecastEntries;
+  const sorted = filtered.slice().sort((a, b) => {
+    const diff = _forecastDateSortKey(a.scheduledDate) - _forecastDateSortKey(b.scheduledDate);
+    return diff !== 0 ? diff : (a.order || 0) - (b.order || 0);
+  });
+  let html = '';
+  sorted.forEach((en, idx) => {
+    const FH = '<span class="fill-handle"></span>';
+    const hl = en.highlightMap || {};
+    const hs = (field) => hl[field] ? ' style="background:' + hl[field] + ';"' : '';
+    html += '<tr data-id="' + en.id + '">';
+    html += '<td class="day-cell">' + (idx+1) + '</td>';
+    FORECAST_FIELDS.forEach(f => {
+      const mrg = _mergeCell(sorted, idx, f, FORECAST_FIELDS, FORECAST_VISUAL_COL);
+      if (mrg.skip) return;
+      const extraClass = f === 'site' ? ' site-cell' : (f === 'suppliedMaterial' ? ' text-red-cell' : '');
+      html += '<td class="fillable' + extraClass + '" data-field="' + f + '" data-id="' + en.id + '"' + hs(f) + _spanAttr(mrg) + '>' + cellHtml(en, f, en[f]) + FH + '</td>';
+    });
+    html += '<td class="edit-only no-print"><button type="button" class="round-btn danger" title="삭제" onclick="deleteRowsById([\'' + en.id + '\'], event.clientX, event.clientY)">&minus;</button></td>';
+    html += '</tr>';
+  });
+  tbody.innerHTML = html;
+  _rebuildGridIndex();
+  clearSelection();
+  updateColorToolbarVisibility();
+}
+async function addForecastRow(){
+  const newEntry = { consultDate:'', scheduledDate:'', manager:'', company:'', site:'', suppliedMaterial:'', stockMaterial:'', note:'', order: Date.now() };
+  try {
+    const id = await _parentRequest('saveForecastEntry', { id: null, entry: newEntry });
+    newEntry.id = id;
+    forecastEntries.push(newEntry);
+    renderForecast();
+    _logRowAdd(newEntry);
+  } catch(e) { showAlertSafe('추가 실패: ' + e.message); }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  엑셀처럼: 사각형 영역 드래그 선택 → (1) 핸들 드래그로 아래에 값 복사,
+//  (2) 색상 버튼으로 셀 배경/글씨색 칠하기, (3) Ctrl+C/Ctrl+V로 영역 복사·붙여넣기.
+//  칸 하나를 그냥 클릭하면(드래그 없이) 브라우저가 알아서 그 자리에 커서를 두고
+//  바로 타이핑할 수 있게 두고, 실제로 마우스를 끌 때만 영역선택으로 전환한다.
+// ══════════════════════════════════════════════════════════════
+// 평/시공평수/반품수량은 직접 입력은 안 되지만(자동계산), 요청에 따라 배경/글씨색은
+// 칠할 수 있어야 해서 선택 가능한 필드 목록에 포함시킨다 — 실제 시각적 열 순서와
+// 동일하게 나열해두면 별도 매핑 없이 그대로 병합/색칠 로직을 재사용할 수 있다.
+// "day"(일자칸)는 문서(entry)에 속한 필드가 아니라 그 날짜 전체를 나타내는 특수 칸이라
+// applyHighlight/applyFontColor에서 별도로 분기 처리한다(값은 dayColors에 날짜별로 저장).
+const GRID_FIELDS = ['day', 'manager','company','site','suppliedMaterial','stockMaterial','m2','boxQty','py','installBox','installPy','returnQty','team'];
+const GRID_READONLY_FIELDS = new Set(['day','py','installPy','returnQty']); // 텍스트 입력/채우기/복사 대상에서는 제외
+
+// ── 수정기록 — 재고현황(BETA)과 같은 패턴: "무엇을 바꿨는지" 사람이 읽을 문장을 이 iframe이
+//   만들어 부모에게 saveHistory로 보내면, 부모가 로그인 사용자 이름/직급을 붙여 Firestore에
+//   영구 저장한다. 시공일정/시공예정상황 둘 다 같은 기록함을 공유하고 [태그]로만 구분한다.
+//   색칠/병합처럼 순수 서식 변경은 재고현황BETA 쪽도 기록 대상이 아니라 여기서도 제외하고,
+//   실제 내용(값) 변경만 남긴다.
+const SCHEDULE_FIELD_LABELS = { manager:'담당자', company:'업체', site:'현장', suppliedMaterial:'수급자재', stockMaterial:'재고자재', m2:'m2', boxQty:'수량(BOX)', installBox:'시공(BOX)', team:'시공팀' };
+const FORECAST_FIELD_LABELS = { consultDate:'상담날짜', scheduledDate:'예정일정', manager:'담당', company:'업체', site:'현장', suppliedMaterial:'수급자재', stockMaterial:'재고자재', note:'특이사항' };
+function _historyViewTag(){ return currentView === 'forecast' ? '[시공예정상황]' : '[시공일정]'; }
+function _fieldLabel(field){ return (currentView === 'forecast' ? FORECAST_FIELD_LABELS : SCHEDULE_FIELD_LABELS)[field] || field; }
+function _oneLine(v){ return String(v == null ? '' : v).replace(/[\r\n]+/g, ' ').trim(); }
+function _entryLabel(en){ return _oneLine(en.site || en.company || en.manager || '') || '(무제)'; }
+function logHistory(text){
+  _parentRequest('saveHistory', { text }).catch(() => {});
+}
+function _logFieldEdit(en, field, before, after){
+  const b = _oneLine(before), a = _oneLine(after);
+  if (b === a) return;
+  logHistory('<span class="h-code">' + esc(_historyViewTag() + ' ' + _entryLabel(en)) + '</span><span class="h-change">' + esc(_fieldLabel(field)) + '</span><span class="h-detail">' + esc(b || '(공백)') + ' → ' + esc(a || '(공백)') + '</span>');
+}
+function _logBulkEdit(count, actionLabel){
+  if (!count) return;
+  logHistory('<span class="h-code">' + esc(_historyViewTag()) + '</span><span class="h-change">' + esc(actionLabel) + '</span><span class="h-detail">' + count + '개 셀 일괄 변경</span>');
+}
+function _logRowAdd(en){
+  logHistory('<span class="h-code">' + esc(_historyViewTag()) + '</span><span class="h-change">일정 추가</span><span class="h-detail">' + esc(_entryLabel(en)) + '</span>');
+}
+function _logRowDelete(labels){
+  if (!labels.length) return;
+  const detail = labels.length > 1 ? (labels.length + '건 삭제') : (labels[0] + ' 삭제');
+  logHistory('<span class="h-code">' + esc(_historyViewTag()) + '</span><span class="h-change">삭제</span><span class="h-detail">' + esc(detail) + '</span>');
+}
+function _historyRelTime(ms){
+  if (!ms) return '';
+  const diffMin = Math.floor((Date.now() - ms) / 60000);
+  if (diffMin < 1) return '방금 전';
+  if (diffMin < 60) return diffMin + '분 전';
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return diffHr + '시간 전';
+  const diffDay = Math.floor(diffHr / 24);
+  if (diffDay < 7) return diffDay + '일 전';
+  const d = new Date(ms);
+  return (d.getMonth() + 1) + '.' + d.getDate();
+}
+async function openScheduleHistoryModal(){
+  document.getElementById('scheduleHistoryModal').classList.add('open');
+  const log = document.getElementById('scheduleHistoryLog');
+  log.innerHTML = '<div class="h-line" style="color:var(--text-muted);border-top:none;">불러오는 중...</div>';
+  try {
+    const rows = await _parentRequest('getHistory', {});
+    if (!rows || !rows.length) {
+      log.innerHTML = '<div class="h-line" style="color:var(--text-muted);border-top:none;">아직 기록이 없습니다 — 시공일정/시공예정상황을 수정하면 여기 쌓입니다.</div>';
+      return;
+    }
+    log.innerHTML = rows.map(r => {
+      const who = esc(r.editorName || '') + (r.editorTitle ? ' ' + esc(r.editorTitle) : '');
+      const time = _historyRelTime(r.createdAtMs);
+      const meta = [time, who].filter(Boolean).join(' · ');
+      return '<div class="h-line">' + (r.text || '') + (meta ? '<span class="h-editor">' + meta + '</span>' : '') + '</div>';
+    }).join('');
+  } catch(e) {
+    log.innerHTML = '<div class="h-line" style="color:#c0392b;border-top:none;">불러오기 실패: ' + esc(e.message) + '</div>';
+  }
+}
+function closeScheduleHistoryModal(){ document.getElementById('scheduleHistoryModal').classList.remove('open'); }
+function _myKey(d){ return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+async function openMyScheduleModal(){
+  document.getElementById('myScheduleModal').classList.add('open');
+  const box = document.getElementById('myScheduleList');
+  const msg = (s, c) => { box.innerHTML = '<div class="h-line" style="color:' + (c || 'var(--text-muted)') + ';border-top:none;">' + s + '</div>'; };
+  msg('불러오는 중...');
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const end = new Date(today); end.setMonth(end.getMonth() + 6);
+  try {
+    const res = await _parentRequest('getMySchedule', { from: _myKey(today), to: _myKey(end) });
+    const list = (res && res.list) || [];
+    document.getElementById('myScheduleTitle').textContent = '나의 시공예정' + (res && res.name ? ' (' + res.name + ')' : '') + (list.length ? ' · ' + list.length + '건' : '');
+    _myList = list; _myMonth = 'all';
+    if (!list.length) { document.getElementById('myScheduleChips').innerHTML = ''; msg('오늘 이후 담당자가 나로 적힌 시공일정이 없습니다.'); return; }
+    _renderMySchedule();
+  } catch(e) {
+    document.getElementById('myScheduleChips').innerHTML = '';
+    msg('불러오기 실패: ' + esc(e.message), '#c0392b');
+  }
+}
+// 월 대분류(2026-12-21): 위에 [전체 | 12월 (3) | 27년 1월 (5)…] 버튼, 전체일 때는 목록 사이에 월 제목 줄
+let _myList = [], _myMonth = 'all';
+function _myMonthName(ym, withYear){
+  const y = +ym.slice(0, 4), mo = +ym.slice(5, 7);
+  return withYear ? (y + '년 ' + mo + '월') : ((y !== new Date().getFullYear() ? String(y).slice(2) + '년 ' : '') + mo + '월');
+}
+function _mySetMonth(ym){ _myMonth = ym; _renderMySchedule(); }
+function _renderMySchedule(){
+  const box = document.getElementById('myScheduleList');
+  const chips = document.getElementById('myScheduleChips');
+  const months = [], cnt = {};
+  _myList.forEach(x => { const ym = x.d.slice(0, 7); if (!cnt[ym]) { cnt[ym] = 0; months.push(ym); } cnt[ym]++; });
+  if (_myMonth !== 'all' && !cnt[_myMonth]) _myMonth = 'all';
+  chips.innerHTML = '<button type="button" class="my-chip' + (_myMonth === 'all' ? ' on' : '') + '" onclick="_mySetMonth(\'all\')">전체 <span>(' + _myList.length + ')</span></button>'
+    + months.map(ym => '<button type="button" class="my-chip' + (_myMonth === ym ? ' on' : '') + '" onclick="_mySetMonth(\'' + ym + '\')">' + _myMonthName(ym) + ' <span>(' + cnt[ym] + ')</span></button>').join('');
+  const dn = ['일','월','화','수','목','금','토'];
+  let prevYm = '';
+  box.innerHTML = _myList.filter(x => _myMonth === 'all' || x.d.slice(0, 7) === _myMonth).map(x => {
+      const ym = x.d.slice(0, 7);
+      const head = (_myMonth === 'all' && ym !== prevYm) ? '<div class="h-line my-month-head">' + _myMonthName(ym, true) + ' · ' + cnt[ym] + '건</div>' : '';
+      prevYm = ym;
+      const d = new Date(x.d + 'T00:00:00');
+      const md = (d.getMonth() + 1) + '/' + d.getDate() + '(' + dn[d.getDay()] + ')';
+      return head + '<div class="h-line" style="cursor:pointer;display:flex;gap:10px;align-items:baseline;" onclick="_myScheduleGo(\'' + x.d + '\')">'
+        + '<b style="flex-shrink:0;min-width:62px;' + (d.getDay() === 0 ? 'color:#e74c3c;' : '') + '">' + md + '</b>'
+        + '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;" title="' + esc([x.label, x.dayN ? '(' + x.dayN + '일차)' : '', x.mt].filter(Boolean).join(' ')) + '"><b>' + esc(x.label || '(업체·현장 없음)') + '</b>' + (x.dayN ? '<span style="color:var(--text-muted);font-size:11px;"> (' + x.dayN + '일차)</span>' : '') + (x.mt ? '<span style="color:var(--text-muted);"> · ' + esc(x.mt) + '</span>' : '') + '</span></div>';
+    }).join('');
+}
+function closeMyScheduleModal(){ document.getElementById('myScheduleModal').classList.remove('open'); }
+function _myScheduleGo(key){
+  closeMyScheduleModal();
+  if (currentView !== 'schedule') selectMainView('schedule');
+  const m = mondayOf(new Date(key + 'T00:00:00'));
+  if (m.getTime() === weekStart.getTime()) return;
+  weekStart = m;
+  loadWeek();
+}
+const SCHEDULE_VISUAL_COL = { day:0, manager:1, company:2, site:3, suppliedMaterial:4, stockMaterial:5, m2:6, boxQty:7, py:8, installBox:9, installPy:10, returnQty:11, team:12 };
+const FIELD_PARSERS = { m2: v => parseFloat(v) || 0, boxQty: v => parseFloat(v) || 0, installBox: v => parseFloat(v) || 0 };
+function _parseFieldValue(field, raw){ return FIELD_PARSERS[field] ? FIELD_PARSERS[field](raw) : raw; }
+function _cellVal(el){ if (!el) return ''; return (el.tagName === 'SELECT' || el.tagName === 'INPUT') ? el.value : _cellText(el); }
+
+let _gridRows = []; // [{ id, cells: { field: td } }] — 화면에 보이는 순서 그대로
+function _rebuildGridIndex(){
+  const tbodyId = currentView === 'forecast' ? 'forecastBody' : 'schedBody';
+  _gridRows = [...document.querySelectorAll('#' + tbodyId + ' tr[data-id]')].map(tr => {
+    const cells = {};
+    tr.querySelectorAll('.fillable').forEach(td => { cells[td.dataset.field] = td; });
+    return { id: tr.dataset.id, cells };
+  });
+}
+function _gridPos(td){
+  if (!td) return null;
+  const fields = activeCtx().fields;
+  const row = _gridRows.findIndex(r => r.id === td.dataset.id);
+  const col = fields.indexOf(td.dataset.field);
+  if (row === -1 || col === -1) return null;
+  return { row, col };
+}
+
+let _sel = null; // { r1, c1, r2, c2 } — 항상 r1<=r2, c1<=c2로 정규화. "지금 그리고 있는" 영역.
+let _selExtra = []; // 엑셀처럼 Ctrl 누른 채로 추가 선택해둔 이전 영역들(_sel 형태의 배열)
+// 색칠/삭제 등에서 실제로 적용할 전체 선택 영역 목록(추가선택 + 현재 영역).
+function _allSelRects(){ return _sel ? _selExtra.concat([_sel]) : _selExtra.slice(); }
+function _renderSelectionOutlines(){
+  const fields = activeCtx().fields;
+  document.querySelectorAll('.fillable.range-selected, .fillable.sel-anchor').forEach(el => el.classList.remove('range-selected', 'sel-anchor'));
+  _allSelRects().forEach(rect => {
+    for (let r = rect.r1; r <= rect.r2; r++) {
+      const row = _gridRows[r];
+      if (!row) continue;
+      for (let c = rect.c1; c <= rect.c2; c++) {
+        const td = row.cells[fields[c]];
+        if (td) td.classList.add('range-selected');
+      }
+    }
+  });
+  if (_sel) {
+    const anchorRow = _gridRows[_sel.r2];
+    const anchorTd = anchorRow && anchorRow.cells[fields[_sel.c2]];
+    if (anchorTd) anchorTd.classList.add('sel-anchor');
+  }
+}
+function setSelection(r1, c1, r2, c2){
+  const loR = Math.min(r1, r2), hiR = Math.max(r1, r2);
+  const loC = Math.min(c1, c2), hiC = Math.max(c1, c2);
+  _sel = { r1: loR, c1: loC, r2: hiR, c2: hiC };
+  _renderSelectionOutlines();
+}
+function clearSelection(){
+  _sel = null;
+  _selExtra = [];
+  document.querySelectorAll('.fillable.range-selected, .fillable.sel-anchor').forEach(el => el.classList.remove('range-selected', 'sel-anchor'));
+}
+// 요청에 따라 배경/글씨색 팔레트는 선택 여부와 상관없이, 편집 권한이 있는 사람에게는 항상 보인다.
+// (시공일정/시공예정상황 각 화면 툴바에 하나씩 있어서 클래스로 한 번에 토글한다.)
+function updateColorToolbarVisibility(){
+  document.querySelectorAll('.color-toolbar').forEach(el => { el.style.display = canEdit ? 'flex' : 'none'; });
+}
+
+// ── 영역 선택 시작(드래그로 판단 — 그냥 클릭은 브라우저 기본 커서 배치로 둔다) ──
+let _mouseDownInfo = null;
+let _selecting = false;
+document.addEventListener('mousedown', (e) => {
+  // 삭제 확인 박스 바깥을 클릭하면(그 박스 안의 버튼이 아니라면) 대기 중이던 삭제를 취소한다.
+  if (_pendingDeleteIds && !(e.target.closest && e.target.closest('#deleteConfirmBox'))) _cancelDeleteConfirm();
+  const handle = e.target.closest && e.target.closest('.fill-handle');
+  if (handle) { _startFillDrag(handle, e); return; }
+  // 요일칸이 이제 선택 가능(.fillable)해지면서 그 안의 +/휴무자 버튼도 함께 걸리는데,
+  // 버튼 클릭까지 드래그선택으로 처리되면 어색하므로 버튼 클릭은 선택 로직에서 제외한다.
+  if (e.target.closest && e.target.closest('.round-btn')) return;
+  const td = e.target.closest && e.target.closest('.fillable');
+  if (!td) {
+    // 드래그로 선택해둔 영역 밖(색상 팔레트 버튼은 예외 — 그 버튼은 현재 선택 영역을 그대로 써야 함)을
+    // 클릭하면 선택이 자동으로 풀리게 한다.
+    if (!(e.target.closest && e.target.closest('.color-toolbar, #cellCtxMenu'))) clearSelection();
+    return;
+  }
+  if (e.button !== 0) return; // 우클릭은 아래 contextmenu(복사/삭제 메뉴)에서 처리 — 선택영역 유지
+  // 편집 권한이 없어도 드래그 선택은 허용(복사용). 채우기·삭제·붙여넣기 등은 각자 canEdit으로 막혀 있다.
+  const pos = _gridPos(td);
+  if (!pos) return;
+  // 엑셀처럼: Ctrl(또는 Cmd)을 누른 채로 새 영역을 그리면 이전에 선택해둔 영역들을
+  // 지우지 않고 그대로 유지한 채 새 영역을 추가로 선택한다.
+  if (e.ctrlKey || e.metaKey) {
+    if (_sel) _selExtra.push(_sel);
+    _sel = null;
+    try { window.getSelection().removeAllRanges(); } catch(err) {}
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  } else {
+    _selExtra = [];
+  }
+  _mouseDownInfo = { row: pos.row, col: pos.col, x: e.clientX, y: e.clientY, td: td };
+});
+document.addEventListener('mousemove', (e) => {
+  if (_fillDrag) { _onFillDragMove(e); return; }
+  if (!_mouseDownInfo) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const td = el ? el.closest('.fillable') : null;
+  // 엑셀처럼: 같은 칸 안에서 드래그하면 글자 선택(브라우저 기본 동작)을 그대로 두고,
+  // 마우스가 다른 칸으로 넘어가는 순간에만 여러 칸 영역 선택으로 전환한다.
+  // (예전엔 4px만 움직여도 영역선택으로 바뀌어 칸 안 글자 드래그 선택이 바로 지워지고 편집도 풀렸음)
+  if (!_selecting) {
+    if (!td || td === _mouseDownInfo.td) return;
+    _selecting = true;
+    try { window.getSelection().removeAllRanges(); } catch(err) {}
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  const pos = td ? _gridPos(td) : null;
+  if (!pos) return;
+  setSelection(_mouseDownInfo.row, _mouseDownInfo.col, pos.row, pos.col);
+});
+document.addEventListener('mouseup', () => {
+  if (_fillDrag) { _finishFillDrag(); return; }
+  if (_selecting) {
+    _selecting = false;
+  } else if (_mouseDownInfo) {
+    // 드래그 없이 클릭만 한 경우 — 채우기 핸들/색칠 대상 지정용으로 칸 하나만 선택 처리.
+    setSelection(_mouseDownInfo.row, _mouseDownInfo.col, _mouseDownInfo.row, _mouseDownInfo.col);
+  }
+  _mouseDownInfo = null;
+});
+
+// ── 행 삭제: 드래그로 영역을 선택한 뒤 DEL/Backspace, 또는 셀 우클릭 ──
+// 텍스트를 편집 중(칸 안에 커서가 있는 상태)일 때는 원래 글자 지우기 동작을 그대로 둬야 하므로,
+// 포커스가 편집 가능한 요소에 가 있지 않을 때만(=드래그로 영역만 선택된 상태) 행 삭제로 처리한다.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+  const rects = _allSelRects();
+  if (!rects.length || !canEdit) return;
+  const ae = document.activeElement;
+  if (ae && (ae.isContentEditable || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
+  e.preventDefault();
+  const ids = new Set();
+  rects.forEach(rect => {
+    for (let r = rect.r1; r <= rect.r2; r++) { const row = _gridRows[r]; if (row) ids.add(row.id); }
+  });
+  const anchor = document.querySelector('.fillable.sel-anchor');
+  const rect = anchor ? anchor.getBoundingClientRect() : null;
+  deleteRowsById([...ids], rect ? rect.left : window.innerWidth/2, rect ? rect.bottom + 4 : window.innerHeight/2);
+});
+// 우클릭 → 작은 메뉴(복사 / 행 삭제). 선택 영역 안을 우클릭하면 그 영역 그대로, 밖이면 그 칸만 선택.
+document.addEventListener('contextmenu', (e) => {
+  if (Date.now() - _lpFiredAt < 1500) { e.preventDefault(); return; } // 모바일 길게누르기로 이동창을 띄운 직후
+  const td = e.target.closest && e.target.closest('.fillable');
+  if (!td) return;
+  const ae = document.activeElement;
+  if (_isEditingEl(ae) && _hasTextSelection(ae)) return; // 칸 안 글자 일부 선택 → 브라우저 기본 메뉴
+  const pos = _gridPos(td);
+  if (!pos) return;
+  e.preventDefault();
+  const inside = _allSelRects().some(r => pos.row >= r.r1 && pos.row <= r.r2 && pos.col >= r.c1 && pos.col <= r.c2);
+  if (!inside) { _selExtra = []; setSelection(pos.row, pos.col, pos.row, pos.col); }
+  const tr = td.closest('tr[data-id]');
+  _showCellMenu(e.clientX, e.clientY, tr ? tr.dataset.id : null);
+});
+function _hideCellMenu(){ const m = document.getElementById('cellCtxMenu'); if (m) m.style.display = 'none'; }
+function _showCellMenu(x, y, rowId){
+  let m = document.getElementById('cellCtxMenu');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'cellCtxMenu';
+    document.body.appendChild(m);
+    document.addEventListener('mousedown', (ev) => { if (!(ev.target.closest && ev.target.closest('#cellCtxMenu'))) _hideCellMenu(); }, true);
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') _hideCellMenu(); });
+    window.addEventListener('scroll', _hideCellMenu, true);
+  }
+  m.innerHTML = '';
+  const add = (label, fn, danger) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (danger) b.className = 'danger';
+    b.onmousedown = (ev) => ev.preventDefault();
+    b.onclick = () => { _hideCellMenu(); fn(); };
+    m.appendChild(b);
+  };
+  add('복사  (Ctrl+C)', () => copySelectedCells());
+  if (canEdit && rowId && currentView === 'schedule' && entries.some(en => en.id === rowId)) add('일정 이동 (날짜 변경)', () => openMoveModal(rowId));
+  if (canEdit && rowId) add('행 삭제', () => deleteRowsById([rowId], x, y), true);
+  m.style.display = 'block';
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + 'px';
+  m.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 4)) + 'px';
+}
+
+// ── 엑셀처럼: Enter=확정하고 아래 칸으로 이동, Alt+Enter=칸 안에서 줄바꿈 ──
+// (기본 contenteditable 동작은 반대라서 — 그냥 Enter가 줄바꿈이 되어버려 셀이 늘어지는 문제가 있었음)
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const el = e.target;
+  if (!el || !el.classList || !el.classList.contains('cell-in') || el.tagName !== 'DIV') return;
+  e.preventDefault();
+  if (e.altKey) {
+    document.execCommand('insertLineBreak');
+    return;
+  }
+  const td = el.closest('.fillable');
+  if (!td) { el.blur(); return; }
+  _commitCellAndMoveDown(el, td);
+});
+async function _commitCellAndMoveDown(el, td){
+  const field = td.dataset.field;
+  const id = td.dataset.id;
+  const ctx = activeCtx();
+  const en = ctx.entries.find(x => x.id === id);
+  const pos = _gridPos(td);
+  if (en) {
+    const value = _parseFieldValue(field, _cellText(el));
+    const before = en[field];
+    en[field] = value;
+    try { await ctx.save(id, field, value); _logFieldEdit(en, field, before, value); } catch(e) { showAlertSafe('저장 실패: ' + e.message); }
+  }
+  ctx.render();
+  if (!pos) return;
+  requestAnimationFrame(() => {
+    const nextRow = _gridRows[pos.row + 1];
+    const fields = activeCtx().fields;
+    const nextTd = nextRow && nextRow.cells[fields[pos.col]];
+    const nextCellIn = nextTd && nextTd.querySelector('.cell-in');
+    if (!nextCellIn || nextCellIn.tagName !== 'DIV') return;
+    nextCellIn.focus();
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(nextCellIn);
+      range.collapse(false);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } catch(e) {}
+  });
+}
+
+// ── 채우기 핸들 드래그(선택 영역 우측 하단 → 아래로 끌면 그 영역 값이 반복 복사됨) ──
+let _fillDrag = null;
+function _startFillDrag(handle, e){
+  if (!_sel || !canEdit) return;
+  e.preventDefault();
+  _fillDrag = { origSel: Object.assign({}, _sel), targetRow: _sel.r2 };
+}
+function _onFillDragMove(e){
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const td = el ? el.closest('.fillable') : null;
+  const pos = td ? _gridPos(td) : null;
+  if (!pos) return;
+  const targetRow = Math.max(pos.row, _fillDrag.origSel.r2);
+  _fillDrag.targetRow = targetRow;
+  const fields = activeCtx().fields;
+  document.querySelectorAll('.fillable.fill-target').forEach(el2 => el2.classList.remove('fill-target'));
+  for (let r = _fillDrag.origSel.r2 + 1; r <= targetRow; r++) {
+    const row = _gridRows[r];
+    if (!row) continue;
+    for (let c = _fillDrag.origSel.c1; c <= _fillDrag.origSel.c2; c++) {
+      const td2 = row.cells[fields[c]];
+      if (td2) td2.classList.add('fill-target');
+    }
+  }
+}
+async function _finishFillDrag(){
+  const { origSel, targetRow } = _fillDrag;
+  document.querySelectorAll('.fillable.fill-target').forEach(el => el.classList.remove('fill-target'));
+  _fillDrag = null;
+  if (targetRow <= origSel.r2) return;
+  const ctx = activeCtx();
+  const srcRowCount = origSel.r2 - origSel.r1 + 1;
+  const saves = [];
+  for (let r = origSel.r2 + 1; r <= targetRow; r++) {
+    const srcR = origSel.r1 + ((r - origSel.r2 - 1) % srcRowCount);
+    const dstRow = _gridRows[r];
+    if (!dstRow) continue;
+    const en = ctx.entries.find(x => x.id === dstRow.id);
+    if (!en) continue;
+    for (let c = origSel.c1; c <= origSel.c2; c++) {
+      const field = ctx.fields[c];
+      if (GRID_READONLY_FIELDS.has(field)) continue; // 자동계산 칸은 채우기 대상에서 제외
+      const srcRow = _gridRows[srcR];
+      const srcTd = srcRow && srcRow.cells[field];
+      if (!srcTd) continue;
+      const parsed = _parseFieldValue(field, _cellVal(srcTd.querySelector('.cell-in')));
+      en[field] = parsed;
+      saves.push(ctx.save(dstRow.id, field, parsed).catch(() => {}));
+    }
+  }
+  await Promise.all(saves);
+  ctx.render();
+  _logBulkEdit(saves.length, '채우기');
+}
+
+// ── 영역 색칠(배경) — Ctrl로 추가선택해둔 영역이 있으면 전부 함께 적용.
+//   "day"(일자칸)는 문서가 아니라 날짜 자체를 나타내는 특수 칸이라 en.highlightMap이
+//   아니라 dayColors(날짜별 저장소)에 따로 쓴다. ──
+function applyHighlight(color){
+  const rects = _allSelRects();
+  if (!rects.length) return;
+  const ctx = activeCtx();
+  const byId = {};
+  const dayColorSaves = {};
+  rects.forEach(rect => {
+    for (let r = rect.r1; r <= rect.r2; r++) {
+      const row = _gridRows[r];
+      if (!row) continue;
+      for (let c = rect.c1; c <= rect.c2; c++) {
+        const field = ctx.fields[c];
+        if (field === 'day') {
+          const dayTd = row.cells['day'];
+          const dateKey = dayTd && dayTd.dataset.date;
+          if (!dateKey) continue;
+          if (color) dayColors[dateKey] = color; else delete dayColors[dateKey];
+          dayColorSaves[dateKey] = color || '';
+          continue;
+        }
+        const en = ctx.entries.find(x => x.id === row.id);
+        if (!en) continue;
+        en.highlightMap = en.highlightMap || {};
+        if (color) en.highlightMap[field] = color; else delete en.highlightMap[field];
+        byId[row.id] = en.highlightMap;
+      }
+    }
+  });
+  const saves = Object.keys(byId).map(id => ctx.save(id, 'highlightMap', byId[id]).catch(() => {}));
+  Object.keys(dayColorSaves).forEach(dateKey => {
+    saves.push(_parentRequest('saveDayColor', { date: dateKey, color: dayColorSaves[dateKey] }).catch(() => {}));
+  });
+  Promise.all(saves).then(() => ctx.render());
+}
+// ── 영역 글씨색 — 위와 동일하게 추가선택 영역 전부 적용(일자칸은 글씨색 대상에서 제외) ──
+function applyFontColor(color){
+  const rects = _allSelRects();
+  if (!rects.length) return;
+  const ctx = activeCtx();
+  const byId = {};
+  rects.forEach(rect => {
+    for (let r = rect.r1; r <= rect.r2; r++) {
+      const row = _gridRows[r];
+      if (!row) continue;
+      for (let c = rect.c1; c <= rect.c2; c++) {
+        const field = ctx.fields[c];
+        if (field === 'day') continue;
+        const en = ctx.entries.find(x => x.id === row.id);
+        if (!en) continue;
+        en.fontColorMap = en.fontColorMap || {};
+        if (color) en.fontColorMap[field] = color; else delete en.fontColorMap[field];
+        byId[row.id] = en.fontColorMap;
+      }
+    }
+  });
+  Promise.all(Object.keys(byId).map(id => ctx.save(id, 'fontColorMap', byId[id]).catch(() => {})))
+    .then(() => ctx.render());
+}
+
+// ── 셀 병합/해제 ──
+// 병합 정보는 별도 컬렉션 없이 각 문서의 mergeMap[field]에 같은 mergeId를 적어두는
+// 방식으로만 표현한다. 렌더링할 때(_mergeCell) 같은 mergeId가 위/왼쪽으로 이어지면
+// 그 칸은 건너뛰고, 왼쪽위(anchor) 칸에만 rowspan/colspan을 계산해서 준다 — 그래서
+// 행이 삭제되거나(시공예정상황처럼) 재정렬돼도 그 순간의 실제 인접 여부만 보고
+// 자연스럽게 병합 범위가 줄어들거나(깨지지 않고) 다시 붙는다.
+function _mergeCell(rowsArr, rowIdx, field, fields, visualCol){
+  const en = rowsArr[rowIdx];
+  const mid = en.mergeMap && en.mergeMap[field];
+  if (!mid) return { skip: false, rowSpan: 1, colSpan: 1 };
+  const fieldPos = fields.indexOf(field);
+  const above = rowIdx > 0 && rowsArr[rowIdx - 1].mergeMap && rowsArr[rowIdx - 1].mergeMap[field] === mid;
+  const leftField = fieldPos > 0 ? fields[fieldPos - 1] : null;
+  const left = !!(leftField && visualCol[leftField] === visualCol[field] - 1 && en.mergeMap[leftField] === mid);
+  if (above || left) return { skip: true, rowSpan: 1, colSpan: 1 };
+  let rowSpan = 1;
+  while (rowIdx + rowSpan < rowsArr.length) {
+    const nEn = rowsArr[rowIdx + rowSpan];
+    if (nEn.mergeMap && nEn.mergeMap[field] === mid) rowSpan++; else break;
+  }
+  let colSpan = 1;
+  while (true) {
+    const nextField = fields[fieldPos + colSpan];
+    if (!nextField) break;
+    if (visualCol[nextField] !== visualCol[field] + colSpan) break;
+    if (!(en.mergeMap[nextField] === mid)) break;
+    colSpan++;
+  }
+  return { skip: false, rowSpan, colSpan };
+}
+function _spanAttr(m){
+  let s = '';
+  if (m.rowSpan > 1) s += ' rowspan="' + m.rowSpan + '"';
+  if (m.colSpan > 1) s += ' colspan="' + m.colSpan + '"';
+  return s;
+}
+function mergeSelectedCells(){
+  if (!_sel) { showAlertSafe('먼저 병합할 영역을 드래그로 선택해주세요.'); return; }
+  const ctx = activeCtx();
+  const fields = ctx.fields.slice(_sel.c1, _sel.c2 + 1);
+  for (let i = 1; i < fields.length; i++) {
+    if (ctx.visualCol[fields[i]] !== ctx.visualCol[fields[i - 1]] + 1) {
+      showAlertSafe('이 칸들 사이에 자동 계산 열이 있어서 가로로 병합할 수 없습니다.');
+      return;
+    }
+  }
+  const cells = [];
+  for (let r = _sel.r1; r <= _sel.r2; r++) {
+    const row = _gridRows[r];
+    if (!row) continue;
+    const en = ctx.entries.find(x => x.id === row.id);
+    if (!en) continue;
+    fields.forEach(field => cells.push({ en, field }));
+  }
+  if (cells.length < 2) { showAlertSafe('병합하려면 두 칸 이상 선택해주세요.'); return; }
+  const existingIds = new Set(cells.map(c => (c.en.mergeMap || {})[c.field]).filter(Boolean));
+  const isUnmerge = existingIds.size === 1 && cells.every(c => (c.en.mergeMap || {})[c.field] === [...existingIds][0]);
+  const mergeId = isUnmerge ? null : ('m' + Date.now());
+  const byId = {};
+  cells.forEach(({ en, field }) => {
+    en.mergeMap = en.mergeMap || {};
+    if (mergeId) en.mergeMap[field] = mergeId; else delete en.mergeMap[field];
+    byId[en.id] = en.mergeMap;
+  });
+  Promise.all(Object.keys(byId).map(id => ctx.save(id, 'mergeMap', byId[id]).catch(() => {})))
+    .then(() => ctx.render());
+}
+
+// ── 복사/붙여넣기(Ctrl+C/Ctrl+V) ──
+// 칸 선택 상태의 Ctrl+C는 선택 영역 전체를 복사하고(OS 클립보드에도 탭 구분 텍스트로 넣음),
+// 칸 안에서 글자 일부를 드래그해 복사한 경우는 일반 텍스트 복사로 둔다.
+// 예전엔 keydown에서 편집 중 여부를 안 보고 Ctrl+V를 가로채서, 칸 안에서 Ctrl+A로 지우고
+// 다른 내용을 붙여넣어도 실제 복사한 값 대신 예전 내부 복사값이 들어가거나 아예 안 들어갔다.
+let _cellClipboardMatrix = null; // { fields, rows, tsv }
+function _isEditingEl(ae){ return !!(ae && (ae.isContentEditable || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')); }
+function _normClip(t){ return String(t || '').replace(/\r/g, '').replace(/\n+$/, ''); }
+function _matrixToTsv(rows){ return rows.map(r => r.map(v => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\n'); }
+function _hasTextSelection(ae){
+  if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return ae.selectionStart !== ae.selectionEnd;
+  const s = window.getSelection();
+  return !!(s && !s.isCollapsed && String(s));
+}
+// 선택 영역(_sel)의 값을 2차원 배열 + TSV로 만든다(Ctrl+C·우클릭 복사 공통).
+function _rowEntry(r){
+  const row = _gridRows[r];
+  return row ? activeCtx().entries.find(x => x.id === row.id) : null;
+}
+// 자재가 2~3개라 여러 줄이 병합된 현장은 하나의 현장 — 선택이 병합의 일부만 걸쳐도 위/아래로 넓혀서 통째로 잡는다.
+function _expandSelToMerges(){
+  if (!_sel) return;
+  const fields = activeCtx().fields;
+  let r1 = _sel.r1, r2 = _sel.r2;
+  const sameMid = (a, b, f) => { const ea = _rowEntry(a), eb = _rowEntry(b); const m = ea && ea.mergeMap && ea.mergeMap[f]; return !!(m && eb && eb.mergeMap && eb.mergeMap[f] === m); };
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let c = _sel.c1; c <= _sel.c2; c++) {
+      const f = fields[c];
+      if (f === 'day') continue;
+      while (r1 > 0 && sameMid(r1, r1 - 1, f)) { r1--; changed = true; }
+      while (r2 < _gridRows.length - 1 && sameMid(r2, r2 + 1, f)) { r2++; changed = true; }
+    }
+  }
+  if (r1 !== _sel.r1 || r2 !== _sel.r2) setSelection(r1, _sel.c1, r2, _sel.c2);
+}
+function _tdText(td){
+  if (!td) return '';
+  const ci = td.querySelector('.cell-in');
+  return ci ? _cellVal(ci) : String(td.textContent || '').trim();
+}
+// 선택 영역 → 값(2차원) + 칸별 서식(배경색/글씨색/병합ID). 앱 안에서 붙여넣을 때 서식까지 옮긴다.
+function _buildSelMatrix(){
+  _expandSelToMerges();
+  const ctx = activeCtx();
+  const fields = ctx.fields.slice(_sel.c1, _sel.c2 + 1);
+  const rows = [], meta = [], tsvRows = [];
+  for (let r = _sel.r1; r <= _sel.r2; r++) {
+    const row = _gridRows[r];
+    const en = _rowEntry(r);
+    rows.push(fields.map(f => {
+      if (!row) return '';
+      if (en && !GRID_READONLY_FIELDS.has(f) && (f in en) && !row.cells[f]) return en[f] == null ? '' : en[f]; // 병합에 가려진 칸 — 저장값 그대로
+      return _tdText(row.cells[f]);
+    }));
+    // 엑셀 등 외부로는 병합에 가려진 칸을 비워서 보낸다(엑셀 병합 복사와 동일).
+    tsvRows.push(fields.map(f => (row && row.cells[f]) ? _tdText(row.cells[f]) : ''));
+    meta.push(fields.map(f => en ? { hl: (en.highlightMap || {})[f] || '', fc: (en.fontColorMap || {})[f] || '', mid: (en.mergeMap || {})[f] || '' } : null));
+  }
+  return { fields, rows, meta, view: currentView, tsv: _matrixToTsv(tsvRows) };
+}
+function _showCopyToast(msg){
+  let t = document.getElementById('cellCopyToast');
+  if (!t) { t = document.createElement('div'); t.id = 'cellCopyToast'; document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(t._tm);
+  t._tm = setTimeout(() => t.classList.remove('show'), 1500);
+}
+function _copyToastMsg(m){ const n = m.rows.length * m.fields.length; return n === 1 ? '1칸 복사됨' : (m.rows.length + '행 × ' + m.fields.length + '열 복사됨'); }
+// 우클릭 메뉴의 "복사" — 엑셀/카톡 등에 바로 붙여넣을 수 있게 TSV로 OS 클립보드에 넣는다.
+let _forceGridCopy = null;
+async function copySelectedCells(){
+  if (!_sel) return;
+  const m = _buildSelMatrix();
+  _cellClipboardMatrix = m;
+  let ok = false;
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(m.tsv); ok = true; } } catch(err) {}
+  if (!ok) {
+    // clipboard API가 막힌 경우 → execCommand('copy')로 아래 copy 이벤트를 강제로 띄워 TSV를 넣는다.
+    // (숨은 textarea로 포커스를 옮기면 편집 중이던 칸이 blur 저장 → 다시 그려지며 선택이 풀려서 이 방식을 쓴다)
+    _forceGridCopy = m;
+    try { ok = document.execCommand('copy') && _forceGridCopy === 'done'; } catch(err) {}
+    _forceGridCopy = null;
+  }
+  _showCopyToast(ok ? _copyToastMsg(m) : '복사 실패 — Ctrl+C로 다시 시도해주세요');
+}
+document.addEventListener('copy', (e) => {
+  if (_forceGridCopy && _forceGridCopy !== 'done') {
+    if (e.clipboardData) { e.clipboardData.setData('text/plain', _forceGridCopy.tsv); e.preventDefault(); _forceGridCopy = 'done'; }
+    return;
+  }
+  if (!_sel) return;
+  const ae = document.activeElement;
+  if (_isEditingEl(ae) && _hasTextSelection(ae)) { _cellClipboardMatrix = null; return; } // 글자 일부 → 일반 복사
+  const m = _buildSelMatrix();
+  _cellClipboardMatrix = m;
+  if (e.clipboardData) { e.clipboardData.setData('text/plain', m.tsv); e.preventDefault(); _showCopyToast(_copyToastMsg(m)); }
+});
+// rows(2차원 값 배열)를 선택 영역 맨 왼쪽 위 칸부터 채워 저장한다.
+// srcFields가 있으면(앱 안에서 복사한 것) 원래 복사한 필드에 그대로 넣는다(기존 동작 유지).
+// rows(2차원 값 배열)를 "사용자가 선택한 칸"을 왼쪽 위 시작점으로 채운다(엑셀과 동일).
+//   2026-11-12: 예전엔 앱 안에서 복사한 값이 원래 복사한 열로 들어가서, 다른 열에 붙이면 안 들어간 것처럼 보였다.
+// m(앱 안에서 복사한 것)이 있으면 배경색(노랑 2일차/보라 선양중 등)·글씨색·병합도 함께 옮긴다.
+// 흰색/민트 같은 날짜 기본색은 따라가지 않고, 붙여넣는 날짜의 기본색으로 바뀐다.
+// 시공일정에서 붙일 날짜에 줄이 모자라면 그 날짜에 줄을 새로 만들어 넣는다.
+async function _pasteGrid(rows, m){
+  if (!_sel || !canEdit) return;
+  const ctx = activeCtx();
+  const isSched = currentView === 'schedule';
+  if (m && m.view !== currentView) m = null; // 다른 화면에서 복사한 건 값만
+  const startRow = _sel.r1;
+  let startCol = _sel.c1;
+  // 요일칸(데이터 아님)을 시작점으로 골랐으면 한 칸 오른쪽(담당)부터 넣는다.
+  if (ctx.fields[startCol] === 'day' && !(m && m.fields[0] === 'day')) startCol++;
+  let targets = [];
+  let targetDate = null;
+  if (isSched) {
+    const gr = _gridRows[startRow];
+    const startEn = gr && entries.find(x => x.id === gr.id);
+    targetDate = startEn ? startEn.date : (gr && /^\d{4}-\d{2}-\d{2}$/.test(gr.id) ? gr.id : null);
+    if (!targetDate) return;
+    const dayRows = entries.filter(x => x.date === targetDate).sort((a, b) => (a.order || 0) - (b.order || 0));
+    const from = startEn ? dayRows.indexOf(startEn) : dayRows.length;
+    targets = rows.map((_, ri) => dayRows[from + ri] || null);
+  } else {
+    targets = rows.map((_, ri) => _rowEntry(startRow + ri) || null);
+  }
+  const midMap = {};
+  const stamp = Date.now();
+  let midSeq = 0;
+  const newMid = (old) => midMap[old] || (midMap[old] = 'm' + stamp + '_' + (++midSeq));
+  const base = isSched ? _baseColorOf(targetDate) : '';
+  let maxOrder = isSched ? entries.filter(x => x.date === targetDate).reduce((mx, x) => Math.max(mx, x.order || 0), 0) : 0;
+  const jobs = [];
+  let cellCount = 0, added = 0;
+  rows.forEach((rowVals, ri) => {
+    const en = targets[ri];
+    if (!en && !isSched) return; // 시공예정상황은 있는 줄까지만
+    const upd = {};
+    const hl = Object.assign({}, en ? en.highlightMap : {});
+    const fc = Object.assign({}, en ? en.fontColorMap : {});
+    const mm = Object.assign({}, en ? en.mergeMap : {});
+    rowVals.forEach((val, ci) => {
+      const field = ctx.fields[startCol + ci];
+      if (!field || GRID_READONLY_FIELDS.has(field)) return; // 자동계산/일자 칸은 제외
+      upd[field] = _parseFieldValue(field, val);
+      cellCount++;
+      if (!m) return; // 외부(엑셀 등)에서 온 값 — 서식은 그대로 둔다
+      const cm = m.meta[ri] && m.meta[ri][ci];
+      const c = cm ? cm.hl : '';
+      if (isSched) {
+        if (c && !_isBaseColor(c)) hl[field] = c; else if (base) hl[field] = base; else delete hl[field];
+      } else {
+        if (c) hl[field] = c; else delete hl[field];
+      }
+      if (cm && cm.fc) fc[field] = cm.fc; else delete fc[field];
+      if (cm && cm.mid) mm[field] = newMid(cm.mid); else delete mm[field];
+    });
+    if (!Object.keys(upd).length) return;
+    if (m) { upd.highlightMap = hl; upd.fontColorMap = fc; upd.mergeMap = mm; }
+    if (en) {
+      Object.assign(en, upd);
+      jobs.push(_parentRequest(isSched ? 'saveEntryFields' : 'saveForecastFields', { id: en.id, fields: upd }).catch(() => {}));
+    } else {
+      // 붙일 날짜에 줄이 모자람 → 새 줄(날짜 기본색으로 칠해서 다른 줄과 같게)
+      const ne = { date: targetDate, manager:'', company:'', site:'', suppliedMaterial:'', stockMaterial:'', m2:0, boxQty:0, installBox:0, team:'', order: ++maxOrder };
+      Object.assign(ne, upd);
+      const nhl = Object.assign({}, ne.highlightMap || {});
+      if (base) GRID_FIELDS.forEach(f => { if (f !== 'day' && !(f in upd) && !nhl[f]) nhl[f] = base; });
+      if (Object.keys(nhl).length) ne.highlightMap = nhl;
+      jobs.push(_parentRequest('saveEntry', { id: null, entry: ne }).then(id => { ne.id = id; entries.push(ne); }).catch(() => {}));
+      added++;
+    }
+  });
+  await Promise.all(jobs);
+  ctx.render();
+  _logBulkEdit(cellCount, added ? ('붙여넣기 (새 줄 ' + added + '개)') : '붙여넣기');
+}
+document.addEventListener('paste', (e) => {
+  const ae = document.activeElement;
+  const editing = _isEditingEl(ae);
+  const cd = e.clipboardData || window.clipboardData;
+  const text = _normClip(cd ? cd.getData('text/plain') : '');
+  // 이 앱에서 복사한 내용이 그대로 클립보드에 있으면 원래 값(줄바꿈 포함)을 쓴다.
+  const m = (_cellClipboardMatrix && _normClip(_cellClipboardMatrix.tsv) === text) ? _cellClipboardMatrix : null;
+  const rows = m ? m.rows : (text ? text.split('\n').map(line => line.split('\t')) : []);
+  const multi = rows.length > 1 || (rows.length === 1 && rows[0].length > 1);
+  if (editing) {
+    if (multi && _sel && canEdit) {
+      // 여러 칸짜리(엑셀 범위 등) → 표에 채운다. 편집 중이던 칸의 blur 저장이 붙여넣은 값을 덮지 않게 막는다.
+      e.preventDefault();
+      ae.onblur = null;
+      ae.blur();
+      _pasteGrid(rows, m);
+      return;
+    }
+    if (ae.isContentEditable) {
+      // 한 칸짜리 → 커서(또는 선택한 글자) 자리에 서식 없이 텍스트만 넣는다.
+      e.preventDefault();
+      const v = m ? String(m.rows[0][0] == null ? '' : m.rows[0][0]) : text;
+      if (v) document.execCommand('insertText', false, v);
+    }
+    return;
+  }
+  if (!_sel || !canEdit || !rows.length) return;
+  e.preventDefault();
+  _pasteGrid(rows, m);
+});
+
+// ══════════════════════════════════════════════════════════════
+//  인쇄 — 이번 주 + 앞으로 4주 중 체크한 주만, 재고현황(BETA)과 동일하게 자체 미리보기
+//  모달을 먼저 띄운 뒤(일렉트론 인쇄창은 미리보기를 지원하지 않음) 거기서 "인쇄"를 눌러야
+//  실제 OS 인쇄창으로 넘어간다.
+// ══════════════════════════════════════════════════════════════
+function _printWeekOptions(){
+  const base = mondayOf(new Date());
+  const out = [];
+  for (let i = 0; i <= 4; i++) {
+    const start = new Date(base); start.setDate(start.getDate() + i*7);
+    const days = weekDates(start);
+    out.push({ start, days, label: yearLabelOf(days) + ' ' + dayLabelInline(days[0]) + ' ~ ' + dayLabelInline(days[6]) + (i===0 ? ' (이번주)' : '') });
+  }
+  return out;
+}
+function openPrintSelectModal(){
+  const opts = _printWeekOptions();
+  const list = document.getElementById('printSelectList');
+  list.innerHTML = opts.map((o, i) =>
+    '<label style="display:flex;align-items:center;gap:8px;font-size:13px;padding:7px 4px;cursor:pointer;">'
+    + '<input type="checkbox" class="print-week-check" value="' + i + '"' + (i===0?' checked':'') + '> ' + o.label
+    + '</label>'
+  ).join('');
+  document.getElementById('printSelectModal').classList.add('open');
+}
+function closePrintSelectModal(){ document.getElementById('printSelectModal').classList.remove('open'); }
+async function proceedToPrintPreview(){
+  const checks = [...document.querySelectorAll('.print-week-check:checked')].map(c => parseInt(c.value, 10));
+  if (!checks.length) { showAlertSafe('인쇄할 주를 하나 이상 선택해주세요.'); return; }
+  closePrintSelectModal();
+  const opts = _printWeekOptions();
+  const chosen = checks.map(i => opts[i]).sort((a,b) => a.start - b.start);
+  const from = toDateKey(chosen[0].days[0]), to = toDateKey(chosen[chosen.length-1].days[6]);
+  let rows = [];
+  try { rows = await _parentRequest('getEntries', { from, to }); } catch(e) { showAlertSafe('데이터 로드 실패: ' + e.message); return; }
+  let notesMap = {}, dayColorsMap = {};
+  try {
+    const allDates = chosen.flatMap(w => w.days.map(toDateKey));
+    const noteRows = await _parentRequest('getDayNotes', { dates: allDates });
+    noteRows.forEach(r => { notesMap[r.date] = r.text; if (r.color) dayColorsMap[r.date] = r.color; });
+  } catch(e) { /* 휴무자 정보 없이도 인쇄는 계속 진행 */ }
+  openPrintView(chosen, rows, notesMap, dayColorsMap);
+}
+// 인쇄에도 화면에서 칠한 셀배경색/글씨색이 그대로 나오도록 — 계산으로만 나오는 값(평/
+// 시공평수/반품수량)은 화면에서도 색칠 대상이 아니라 여기서도 그대로 강제색만 적용한다.
+function _printCellStyle(en, field, forcedColor, extraStyle){
+  const hl = (en.highlightMap || {})[field];
+  const fc = (en.fontColorMap || {})[field];
+  let s = extraStyle || '';
+  if (hl) s += 'background:' + hl + ';';
+  if (fc) s += 'color:' + fc + ';'; else if (forcedColor) s += 'color:' + forcedColor + ';';
+  return s ? ' style="' + s + '"' : '';
+}
+function buildPrintWeekHtml(w, allRows, notesMap, dayColorsMap){
+  const byDay = {};
+  w.days.forEach(d => byDay[toDateKey(d)] = []);
+  allRows.forEach(en => { if (byDay[en.date]) byDay[en.date].push(en); });
+  Object.keys(byDay).forEach(k => byDay[k].sort((a,b) => (a.order||0) - (b.order||0)));
+  let bodyHtml = '';
+  let sumBox=0, sumPy=0, sumInstallBox=0, sumInstallPy=0, sumReturn=0;
+  w.days.forEach(d => {
+    const key = toDateKey(d);
+    const rows = byDay[key];
+    const isWeekend = isRedDay(d);
+    const rowspan = Math.max(rows.length, 1);
+    const note = (notesMap && notesMap[key]) || '';
+    const dayColor = (dayColorsMap && dayColorsMap[key]) || '';
+    const dayTdStyle = dayColor ? ' style="background:' + dayColor + ';"' : '';
+    const dayClass = 'day-cell' + (isWeekend ? ' weekend' : '');
+    const dayCellHtml = dayLabelInline(d) + (note ? '<br><span style="font-weight:700;color:#b9720e;font-size:9px;">' + esc(note) + '</span>' : '');
+    if (!rows.length) {
+      bodyHtml += '<tr><td class="' + dayClass + '" rowspan="1"' + dayTdStyle + '>' + dayCellHtml + '</td><td></td><td></td>'
+        + '<td style="text-align:left;color:#999;">일정 없음</td>'
+        + '<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+      return;
+    }
+    rows.forEach((en, idx) => {
+      bodyHtml += '<tr>';
+      if (idx===0) bodyHtml += '<td class="' + dayClass + '" rowspan="' + rowspan + '"' + dayTdStyle + '>' + dayCellHtml + '</td>';
+      // 화면(renderWeek)과 완전히 같은 함수로 병합/배경색/강제색/외주배경을 계산 — 인쇄만
+      // 따로 재구현하다가 화면과 어긋나는(병합 풀림, 색 다름) 문제를 근본적으로 막는다.
+      const cells = _buildEntryFieldCells(en, idx, rows, true);
+      sumBox += en.boxQty||0; sumPy += cells.py; sumInstallBox += en.installBox||0; sumInstallPy += cells.installPy; sumReturn += cells.returnQty;
+      bodyHtml += cells.html;
+      bodyHtml += '</tr>';
+    });
+  });
+  return '<div class="print-page"><div class="print-page-inner">'
+    + '<div class="print-page-head">'
+      + '<h4>시공 일정</h4>'
+      + '<span class="print-page-date">' + yearLabelOf(w.days) + ' ' + dayLabelInline(w.days[0]) + ' ~ ' + dayLabelInline(w.days[6]) + '</span>'
+    + '</div>'
+    + '<table class="print-table" style="table-layout:fixed;"><colgroup>'
+    + '<col style="width:6%;"><col style="width:6%;"><col style="width:9%;"><col style="width:19%;">'
+    + '<col style="width:9%;"><col style="width:8%;"><col style="width:5%;"><col style="width:6%;">'
+    + '<col style="width:5%;"><col style="width:6%;"><col style="width:6%;"><col style="width:6%;"><col style="width:9%;">'
+    + '</colgroup><thead><tr>'
+    + '<th>일자</th><th>담당자</th><th>업체</th><th>현장</th><th>수급자재</th><th>재고자재</th><th>m2</th><th>수량(BOX)</th><th>평</th><th>시공(BOX)</th><th>시공평수</th><th>반품수량</th><th>시공팀</th>'
+    + '</tr></thead><tbody>' + bodyHtml + '</tbody>'
+    + '<tfoot><tr><td colspan="7">합계</td><td>' + fmtNum(sumBox) + '</td><td>' + fmtNum(round2(sumPy)) + '</td><td>' + fmtNum(sumInstallBox) + '</td><td>' + fmtNum(round2(sumInstallPy)) + '</td><td>' + fmtNum(sumReturn) + '</td><td></td></tr></tfoot>'
+    + '</table></div></div>';
+}
+// 인쇄 한 장에 들어갈 표 높이(px @96dpi). 미리보기는 A4(297mm) 그대로 그리지만 실제 프린터는
+// 인쇄 불가 여백이 있고 용지가 Letter(279mm)로 잡혀 있기도 해서, 마지막 행/합계가 다음 장으로
+// 넘어갔다 — 더 짧은 Letter 높이에서 페이지 상하 여백(10mm×2)과 프린터 여백분(10mm)을 뺀 높이에 맞춘다.
+const _MM = 96 / 25.4;
+const PRINT_CONTENT_MAX_PX = (279 - 2 * 10 - 10) * _MM;
+function fitPrintPage(page){
+  const TARGET_HEIGHT_PX = PRINT_CONTENT_MAX_PX;
+  const inner = page.querySelector('.print-page-inner');
+  const table = page.querySelector('.print-table');
+  if (!table || !inner) return;
+  let fontSize = 11, padY = 4, padX = 6, guard = 0;
+  table.style.fontSize = fontSize.toFixed(2) + 'px';
+  while (inner.scrollHeight > TARGET_HEIGHT_PX && fontSize > 5.5 && guard < 60) {
+    fontSize -= 0.3; padY = Math.max(1, padY - 0.15); padX = Math.max(2, padX - 0.2);
+    table.style.fontSize = fontSize.toFixed(2) + 'px';
+    table.querySelectorAll('th,td').forEach(c => { c.style.padding = padY.toFixed(2) + 'px ' + padX.toFixed(2) + 'px'; });
+    guard++;
+  }
+}
+function openPrintView(weeks, rows, notesMap, dayColorsMap){
+  const root = document.getElementById('printRoot');
+  root.innerHTML = weeks.map(w => buildPrintWeekHtml(w, rows, notesMap, dayColorsMap)).join('');
+  document.querySelectorAll('#printRoot .print-page').forEach(fitPrintPage);
+  const scroll = document.getElementById('printPreviewScroll');
+  scroll.innerHTML = root.innerHTML;
+  scroll.querySelectorAll('.print-page').forEach(p => { p.style.zoom = 0.42; });
+  document.getElementById('printPreviewCount').textContent = weeks.length + '주';
+  document.getElementById('printPreviewModal').classList.add('open');
+}
+function closePrintPreview(){
+  document.getElementById('printPreviewModal').classList.remove('open');
+  document.getElementById('printPreviewScroll').innerHTML = '';
+  document.getElementById('printRoot').innerHTML = '';
+}
+function confirmPrint(){
+  // ★ 2026-11-05 안드로이드 앱(WebView)은 window.print()가 동작하지 않는다 — 인쇄용 페이지(#printRoot)만
+  //   담은 문서를 부모(같은 origin)의 공통 함수로 넘겨 네이티브 인쇄창으로 보낸다(index.html appPrintHtmlNative).
+  try {
+    const P = window.parent;
+    if (P && P !== window && typeof P.appIsNativeApp === 'function' && P.appIsNativeApp()) {
+      const html = P.appBuildPrintDoc(document, 'printing-schedule', document.getElementById('printRoot').outerHTML);
+      P.appPrintHtmlNative(html, '시공일정표', false);
+      closePrintPreview();
+      return;
+    }
+  } catch (e) { console.warn('native print', e); }
+  document.body.classList.add('printing-schedule');
+  window.print();
+  setTimeout(() => { document.body.classList.remove('printing-schedule'); closePrintPreview(); }, 800);
+}
+window.addEventListener('afterprint', () => {
+  document.body.classList.remove('printing-schedule');
+  closePrintPreview();
+});
+
+// ── 시공예정상황 인쇄 — 주 개념이 없어서 체크박스 없이 전체를 A4 세로 기준으로 찍는다.
+//   "한 장에 50줄" 자체를 강제로 맞추는 게 아니라, 엑셀 기준 행높이 16.5(pt)를 그대로
+//   고정폭으로 쓰고, A4 한 장에 실제로 몇 줄이 들어가는지 측정해서 그만큼씩 자동으로
+//   페이지를 나눈다(넘치면 자동으로 2페이지, 3페이지...로 이어짐). 실사용 기준 16.5pt면
+//   대략 50줄 안팎이 나온다. 미리보기 모달/확대축소는 시공일정 인쇄와 동일한 것을 재사용.
+const FORECAST_ROW_HEIGHT_PX = Math.round(16.5 * 96 / 72); // 엑셀 행높이(pt) → px(96dpi)
+function buildPrintForecastPageHtml(pageEntries, startIndex, showTitle){
+  const bodyHtml = pageEntries.map((en, i) => {
+    return '<tr style="height:' + FORECAST_ROW_HEIGHT_PX + 'px;">'
+      + '<td>' + (startIndex + i + 1) + '</td>'
+      + '<td' + _printCellStyle(en, 'consultDate') + '>' + esc(en.consultDate) + '</td>'
+      + '<td' + _printCellStyle(en, 'scheduledDate') + '>' + esc(en.scheduledDate) + '</td>'
+      + '<td' + _printCellStyle(en, 'manager') + '>' + esc(en.manager) + '</td>'
+      + '<td' + _printCellStyle(en, 'company') + '>' + esc(en.company) + '</td>'
+      + '<td' + _printCellStyle(en, 'site', null, 'text-align:left;') + '>' + esc(en.site) + '</td>'
+      + '<td' + _printCellStyle(en, 'suppliedMaterial', 'var(--danger)') + '>' + esc(en.suppliedMaterial) + '</td>'
+      + '<td' + _printCellStyle(en, 'stockMaterial') + '>' + esc(en.stockMaterial) + '</td>'
+      + '<td' + _printCellStyle(en, 'note', null, 'text-align:left;') + '>' + esc(en.note) + '</td>'
+      + '</tr>';
+  }).join('');
+  return '<div class="print-page"><div class="print-page-inner">'
+    + (showTitle ? '<h4 style="font-size:16px;">시공 일정 예정</h4>' : '')
+    + '<table class="print-table forecast-fixed"><thead><tr>'
+    + '<th style="width:4%;">No</th><th style="width:8%;">상담날짜</th><th style="width:9%;">예정일정</th>'
+    + '<th style="width:5%;">담당</th><th style="width:10%;">업체</th><th style="width:30%;">현장</th>'
+    + '<th style="width:14%;">수급자재</th><th style="width:14%;">재고자재</th><th style="width:6%;">특이사항</th>'
+    + '</tr></thead><tbody>' + bodyHtml + '</tbody></table>'
+    + '</div></div>';
+}
+// A4 한 장(세로)에 고정 행높이(16.5pt) 기준으로 실제 몇 줄이 들어가는지 화면 밖에
+// 안 보이게 렌더링해서 측정한다 — 제목/헤더 높이는 폰트 렌더링에 따라 미세하게
+// 달라질 수 있어서 추측 대신 실측한다.
+function _measureForecastRowsPerPage(){
+  const probe = document.createElement('div');
+  probe.style.position = 'fixed'; probe.style.left = '-99999px'; probe.style.top = '0';
+  probe.innerHTML = buildPrintForecastPageHtml([{ id:'p', consultDate:'', scheduledDate:'', manager:'', company:'', site:'', suppliedMaterial:'', stockMaterial:'', note:'' }], 0, true);
+  document.body.appendChild(probe);
+  const inner = probe.querySelector('.print-page-inner');
+  const table = probe.querySelector('.print-table');
+  const titleEl = probe.querySelector('h4');
+  const titleH = titleEl ? titleEl.offsetHeight : 0;
+  const theadH = table.querySelector('thead').offsetHeight;
+  const oneRowH = table.querySelector('tbody tr').offsetHeight || FORECAST_ROW_HEIGHT_PX;
+  document.body.removeChild(probe);
+  const available = PRINT_CONTENT_MAX_PX - titleH - theadH - 6; // fitPrintPage와 같은 기준(여백 제외)
+  return Math.max(1, Math.floor(available / oneRowH));
+}
+function printForecast(){
+  // 화면에 담당자 필터가 걸려있으면 인쇄도 그 필터가 적용된 목록만 대상으로 한다.
+  const filtered = _forecastManagerFilter
+    ? forecastEntries.filter(e => String(e.manager || '').trim() === _forecastManagerFilter)
+    : forecastEntries;
+  if (!filtered.length) { showAlertSafe('인쇄할 데이터가 없습니다.'); return; }
+  // 화면과 동일하게 예정일정 기준 가까운 순으로 인쇄한다.
+  const sorted = filtered.slice().sort((a, b) => {
+    const diff = _forecastDateSortKey(a.scheduledDate) - _forecastDateSortKey(b.scheduledDate);
+    return diff !== 0 ? diff : (a.order || 0) - (b.order || 0);
+  });
+  const rowsPerPage = _measureForecastRowsPerPage();
+  const pages = [];
+  for (let i = 0; i < sorted.length; i += rowsPerPage) {
+    pages.push(buildPrintForecastPageHtml(sorted.slice(i, i + rowsPerPage), i, i === 0));
+  }
+  const root = document.getElementById('printRoot');
+  root.innerHTML = pages.join('');
+  // 행높이를 고정해서 이미 A4 한 장에 맞춘 상태라 보통은 손댈 게 없지만, 혹시 모를
+  // 오차(폰트 렌더링 차이 등)에 대비해 안전망으로만 fitPrintPage를 그대로 둔다.
+  document.querySelectorAll('#printRoot .print-page').forEach(fitPrintPage);
+  const scroll = document.getElementById('printPreviewScroll');
+  scroll.innerHTML = root.innerHTML;
+  scroll.querySelectorAll('.print-page').forEach(p => { p.style.zoom = 0.42; });
+  document.getElementById('printPreviewCount').textContent = pages.length + '장';
+  document.getElementById('printPreviewModal').classList.add('open');
+}
+
+// ── 모바일 핀치 줌 — 페이지 전체(헤더/탭/표 포함)를 손가락 두 개로 확대/축소 ──
+// 시공일정/시공예정상황은 표 전용 스크롤 박스가 없고 페이지 전체가 스크롤되는 구조라,
+// document(페이지 전체) 기준으로 핀치를 읽고 페이지 전체 래퍼(#appWrap)에
+// transform:scale을 적용한다 — 시공일정/시공예정상황 어느 뷰가 보이든 같은 래퍼라
+// 뷰 전환과 무관하게 동일한 줌 배율이 유지된다.
+// 한 손가락 드래그는 그대로 두어(preventDefault 안 함) 기존 드래그선택/스크롤을 건드리지 않는다.
+(function initSchedulePinchZoom(){
+  const wrap = document.getElementById('appWrap');
+  if (!wrap) return;
+  const MIN_SCALE = 0.5, MAX_SCALE = 3;
+  let scale = 1, startDist = 0, startScale = 1, startClientX = 0, startClientY = 0, anchorX = 0, anchorY = 0;
+  function dist(a, b) { return Math.hypot(b.clientX - a.clientX, b.clientY - a.clientY); }
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2) return;
+    startDist = dist(e.touches[0], e.touches[1]);
+    startScale = scale;
+    const scroller = document.scrollingElement || document.documentElement;
+    startClientX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    startClientY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    // 핀치 시작 지점을 페이지의(축소/확대 안 된) 원래 좌표로 환산 — 이후 스케일이 바뀌어도
+    // 이 지점이 손가락 사이에 그대로 남아있도록 scrollLeft/Top을 같이 보정한다.
+    anchorX = (scroller.scrollLeft + startClientX) / scale;
+    anchorY = (scroller.scrollTop + startClientY) / scale;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 2 || !startDist) return;
+    e.preventDefault();
+    const newDist = dist(e.touches[0], e.touches[1]);
+    scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, startScale * (newDist / startDist)));
+    wrap.style.transform = 'scale(' + scale + ')';
+    const scroller = document.scrollingElement || document.documentElement;
+    scroller.scrollLeft = anchorX * scale - startClientX;
+    scroller.scrollTop = anchorY * scale - startClientY;
+  }, { passive: false });
+  document.addEventListener('touchend', (e) => {
+    if (e.touches.length < 2) startDist = 0;
+  }, { passive: true });
+})();
+</script>
