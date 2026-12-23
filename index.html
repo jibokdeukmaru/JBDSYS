@@ -8120,12 +8120,22 @@ window.addEventListener('message', async (e) => {
   //   (예전엔 "31디자인"에서 숫자 "31"만 뽑아 연락처와 비교해서, 거의 모든 번호에 걸려 전체목록처럼 보였다)
   //   샘플 제공 목록(sampleList)·단가 안내(priceInfo)도 검색 대상이다(예전엔 빠져 있어서 "스모크 블랙"이 안 걸렸다).
   //   띄어쓰기는 무시하고 비교한다("스모크블랙"으로 찾아도 "스모크 블랙"이 걸리게).
-  function _makeConsultMatcher(q) {
+  //   상담자도 검색 대상이다(2026-12-23). 저장값엔 직급이 없는 기록이 많아("김희주") 화면처럼 직급을 붙인 이름과도
+  //   비교한다 → "김희주"·"김희주이사"·"김희주 이사" 모두 같은 결과. (staffMap = loadAllStaffMap() 결과)
+  function _makeConsultMatcher(q, staffMap) {
     const norm = s => window._normDongHo(String(s || '').toLowerCase()).replace(/\s+/g, '');
     const ql = norm(q);
     const qDigits = /^[0-9\-\s]+$/.test(q) ? q.replace(/[^0-9]/g, '') : '';
     const usePhone = qDigits.length >= 4;
+    const cslCache = new Map();
+    const matchCounselor = v => {
+      const s = String(v || '');
+      if (!s) return false;
+      if (!cslCache.has(s)) cslCache.set(s, norm(s).includes(ql) || norm(attachTitle(s, staffMap)).includes(ql));
+      return cslCache.get(s);
+    };
     return r =>
+      matchCounselor(r.counselor) ||
       norm(r.name).includes(ql) ||
       norm(r.company).includes(ql) ||
       norm(r.address).includes(ql) ||
@@ -8137,8 +8147,8 @@ window.addEventListener('message', async (e) => {
       (usePhone && String(r.phoneDigits || r.phone || '').replace(/[^0-9]/g, '').includes(qDigits));
   }
   async function _searchConsultsAll(q) {
-    const all = await ensureFullConsults();
-    return all.filter(_makeConsultMatcher(q));
+    const [all, staffMap] = await Promise.all([ensureFullConsults(), loadAllStaffMap()]);
+    return all.filter(_makeConsultMatcher(q, staffMap));
   }
 
   window.renderConsultList = async function() {
