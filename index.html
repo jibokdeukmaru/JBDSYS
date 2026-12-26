@@ -302,6 +302,41 @@
     };
   })();
 
+  // ── 확정 휴가를 "이미 쓴 날(pastUsed)"과 "예정(scheduled)"으로 나누는 것도 이 함수 하나뿐 (2026-12-26).
+  //   예전엔 신청건의 종료일만 봐서, 떨어진 날짜를 한 건으로 신청하면 마지막 날이 지날 때까지
+  //   이미 쉰 날까지 전부 "예정"으로 잡혔다 → 실제 고른 날짜(selectedDates)를 하루씩 따진다.
+  //   오늘 쉬는 날은 "예정", 다음 날부터 "사용". 오늘은 한국시간 기준.
+  window._kstToday = function() { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); };
+  window._calcLeaveUsage = function(rows, empId, today) {
+    today = today || window._kstToday();
+    let pastUsed = 0, scheduled = 0;
+    (rows || []).forEach(r => {
+      const type = String(r.leaveType || '');
+      if (String(r.id) !== String(empId) || r.status !== '확정') return;
+      if (type.indexOf('건강검진') !== -1 || type.indexOf('출산') !== -1) return; // 연차 차감 안 하는 휴가
+      const days = parseFloat(r.days) || 0;
+      if (!days) return;
+      const start = String(r.startDate || ''), end = String(r.endDate || '') || start;
+      let ds = r.selectedDates;
+      if (typeof ds === 'string') { try { ds = JSON.parse(ds); } catch (e) { ds = []; } }
+      ds = Array.isArray(ds) ? [...new Set(ds.filter(Boolean).map(String))] : [];
+      if (!ds.length && /^\d{4}-\d{2}-\d{2}$/.test(start) && /^\d{4}-\d{2}-\d{2}$/.test(end)) {
+        // 날짜 목록이 없는 예전 신청·수동등록: 기간 전체, 일수가 안 맞으면 주말을 뺀 날로 본다.
+        for (let d = new Date(start + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= end && ds.length < 400; d.setUTCDate(d.getUTCDate() + 1)) ds.push(d.toISOString().slice(0, 10));
+        const fits = a => a.length > 0 && [1, 0.5, 0.25].includes(days / a.length);
+        if (!fits(ds)) {
+          const wk = ds.filter(k => ![0, 6].includes(new Date(k + 'T00:00:00Z').getUTCDay()));
+          ds = fits(wk) ? wk : []; // 그래도 안 맞으면 날짜를 알 수 없으니 종료일 기준으로 통째로 처리
+        }
+      }
+      if (!ds.length) { if (end < today) pastUsed += days; else scheduled += days; return; }
+      const past = days * ds.filter(k => k < today).length / ds.length;
+      pastUsed += past; scheduled += days - past;
+    });
+    const round = n => Math.round(n * 100) / 100;
+    return { pastUsed: round(pastUsed), scheduled: round(scheduled) };
+  };
+
   // ── 잔여연차 산수는 이 함수 하나뿐 — 내정보/직원목록모달/휴가신청/연차현황 카드 등
   // 화면들은 전부 이 결과값만 받아서 숫자를 꽂아 넣기만 한다(직접 계산 금지). 화면마다
   // "앱에서 확정된 지난/예정 휴가일수"를 이미 다른 방식으로 캐싱해두고 있어(예: _allLeaves
@@ -8807,6 +8842,7 @@ function csDateInputValue(val) {
     if (r.counselor) lines.push('[상담자] ' + r.counselor);
     if (r.status)    lines.push('[상태] ' + r.status);
     if (r.visitorType) lines.push('[유형] ' + r.visitorType);
+    if (r.visitCount) lines.push('[방문 인원] ' + String(r.visitCount).replace(/명\s*$/, '') + '명');
     if (r.address)   lines.push('[주소] ' + r.address);
     if (r.size)      lines.push('[평수] ' + r.size);
     if (r.spaceType) lines.push('[공간] ' + r.spaceType);
@@ -8815,9 +8851,10 @@ function csDateInputValue(val) {
     if (r.workPeriod) lines.push('[공사기간] ' + r.workPeriod);
     if (r.products)  lines.push('[선호제품] ' + r.products);
     if (r.priceInfo) lines.push('[단가정보] ' + r.priceInfo);
-    if (r.reqSample) lines.push('[샘플] ' + r.reqSample);
+    if (r.reqSample || r.sampleList) lines.push('[샘플] ' + (r.sampleList || r.reqSample));
     if (r.reqCard)   lines.push('[명함] ' + r.reqCard);
     if (r.reqQuote === 'Y') lines.push('[견적서 요청]');
+    if (String(r.reqRevisit || '').trim() === '재방문예정') lines.push('[재방문 예정]');
     if (r.content || r.memo) lines.push('[전달사항] ' + (r.content || r.memo));
     let summary = lines.join('\n');
     // ★ 이력 체이닝: 이 방문 문서가 이미 갖고 있던 과거 이력(pastHistory)을 뒤에 이어붙인다.
@@ -8832,38 +8869,25 @@ function csDateInputValue(val) {
     const r = (window._revisitMatchesGlobal || _revisitMatches)[idx];
     if (!r) return;
     const set = (id, val) => { const el = document.getElementById(id); if (el) el.value = val||''; };
-    // ★ 날짜/시간/상태/방문여부/전달사항/견적서요청/재방문예정 체크는 "이번 방문" 고유값이라
-    //   일부러 안 가져온다 — 나머지(연락처·주소·공간정보·시공정보·요청사항 등)는 전부 과거
-    //   기록 그대로 채워서, 재방문 고객 접수 때 매번 처음부터 다시 입력할 필요가 없게 한다.
+    // ★ 고객·현장 정보(연락처·주소·평형·공간·시공일정 등)만 채운다. 그날의 상담 내용(단가안내·관심 제품·
+    //   방문 인원·요청사항·전달사항)은 이번 상담 기록으로 잘못 저장될 수 있어 안 가져온다(2026-12-26) —
+    //   지난 내용은 아래 '지난 상담이력' 요약으로 보고, 이미 입력해둔 값은 건드리지 않는다.
     set('cfName', r.name);
     set('cfPhone', r.phone);
     set('cfCompany', r.company);
     set('cfAddress', r.address);
     set('cfSize', _csSizeClean(r.size));
-    set('cfVisitCount', String(r.visitCount||'').replace(/[^0-9]/g,''));
     set('cfWorkDate', csDateInputValue(r.workDate));
     set('cfWorkTiming', sanitizeDateVal(r.workTiming || ''));
     window._csRefreshWorkChip();
     set('cfWorkPeriod', sanitizeDateVal(r.workPeriod || ''));
-    set('cfProducts', r.products);
     if (document.getElementById('cfSpaceType')) document.getElementById('cfSpaceType').value = r.spaceType||'';
     if (document.getElementById('cfVisitorType')) document.getElementById('cfVisitorType').value = r.visitorType||'';
-    if (document.getElementById('cfPriceInfo')) document.getElementById('cfPriceInfo').value = r.priceInfo||'';
 
-    // 엘리베이터
-    const elevVal = String(r.elevator||'있음').trim();
-    const elevRadio = document.querySelector(`input[name=cfElevator][value="${elevVal === '없음' ? '무' : '유'}"]`);
+    // 엘리베이터 (저장값은 유/무, 예전 기록은 있음/없음)
+    const elevVal = String(r.elevator||'').trim();
+    const elevRadio = document.querySelector(`input[name=cfElevator][value="${(elevVal === '없음' || elevVal === '무') ? '무' : '유'}"]`);
     if (elevRadio) elevRadio.checked = true;
-
-    // 샘플/명함 요청사항 복원 (openConsultDetail과 동일 로직)
-    const sampleChecked = !!String(r.reqSample||'').trim();
-    const cardChecked = !!String(r.reqCard||'').trim();
-    if (document.getElementById('cfReqSample')) document.getElementById('cfReqSample').checked = sampleChecked;
-    if (document.getElementById('cfReqCard')) document.getElementById('cfReqCard').checked = cardChecked;
-    if (sampleChecked && document.getElementById('cfSampleBox')) document.getElementById('cfSampleBox').classList.add('show');
-    if (cardChecked && document.getElementById('cfCardBox')) document.getElementById('cfCardBox').classList.add('show');
-    if (document.getElementById('cfSampleList')) document.getElementById('cfSampleList').value = r.sampleList || '';
-    window._setCardStaffValue(r.cardStaff);
 
     document.getElementById('cfRevisitSearchBox').style.display = 'none';
     const _inp = document.getElementById('cfRevisitInput');
@@ -12684,8 +12708,6 @@ function xiParseForecast(wb) {
         //   (2) 새로고침 직후엔 Firebase 로그인 복원 전이라 휴가서버(getLeaves)가 401로 실패할 수 있는데,
         //       예전엔 조용히 포기했다 → 실패하면 잠시 뒤 몇 번 다시 시도한다.
         (async () => {
-          const todayStr = new Date().toISOString().slice(0,10);
-          const isDeduct = t => { const s = String(t||''); return s.indexOf('건강검진') === -1 && s.indexOf('출산') === -1; };
           const freshEmp = (typeof window.fetchEmployeesFS === 'function')
             ? window.fetchEmployeesFS().then(d => (d && d.status === 'ok' && (d.rows||[]).find(r => String(r.id) === String(u.id))) || null).catch(() => null)
             : Promise.resolve(null);
@@ -12700,10 +12722,8 @@ function xiParseForecast(wb) {
           const me = await freshEmp;
           if (me) { u.usedLeave = me.usedLeave; u.annualLeave = me.annualLeave; u.joinDate = me.joinDate; u.leaveDate = me.leaveDate; }
           if (!rows) { _renderLeaveSegments(0, 0); return; } // 휴가내역은 못 받았어도 최신 직원정보 기준으로는 갱신
-          const myConfirmed = rows.filter(r => String(r.id) === String(u.id) && r.status === '확정' && isDeduct(r.leaveType));
-          const pastUsed = myConfirmed.filter(r => String(r.endDate||'') < todayStr).reduce((s, r) => s + (parseFloat(r.days||0) || 0), 0);
-          const scheduledDays = myConfirmed.filter(r => String(r.endDate||'') >= todayStr).reduce((s, r) => s + (parseFloat(r.days||0) || 0), 0);
-          _renderLeaveSegments(pastUsed, scheduledDays);
+          const usage = window._calcLeaveUsage(rows, u.id);
+          _renderLeaveSegments(usage.pastUsed, usage.scheduled);
         })();
     }
 
@@ -21832,22 +21852,15 @@ if ('serviceWorker' in navigator) {
 
   // 잔여 연차 업데이트
   // ★ "사용"은 관리자가 수동으로 입력해두는 usedLeave 필드 + 앱에서 신청·확정된 휴가 중
-  //   이미 종료일이 지난 분을 더한 값이고, "사용예정"(아직 종료일 안 지난 확정건)은 참고용으로만
+  //   이미 지난 날을 더한 값이고, "사용예정"(확정됐지만 아직 안 지난 날)은 참고용으로만
   //   따로 표시한다. 잔여 계산식(부여-사용, 사용예정은 차감 안 함)은 연차현황 카드/직원목록
   //   모달과 반드시 동일해야 한다 — 예전엔 여기만 잔여에서 사용예정까지 추가로 빼서 같은
   //   직원인데 화면마다 잔여가 다르게 보이는 불일치가 있었다.
   function updateLeaveBalance() {
     const user = window._currentUser;
     if (!user) return;
-    const today = new Date().toISOString().slice(0,10);
-    const myConfirmed = _allLeaves.filter(r => r.id === user.id && r.status === '확정' && _isDeductType(r.leaveType));
-    const pastUsed = myConfirmed
-      .filter(r => String(r.endDate||'') < today)
-      .reduce((s, r) => s + (parseFloat(r.days||0) || 0), 0);
-    const scheduledDays = myConfirmed
-      .filter(r => String(r.endDate||'') >= today)
-      .reduce((s, r) => s + (parseFloat(r.days||0) || 0), 0);
-    const s = window._calcLeaveSummary(user, pastUsed, scheduledDays);
+    const usage = window._calcLeaveUsage(_allLeaves, user.id);
+    const s = window._calcLeaveSummary(user, usage.pastUsed, usage.scheduled);
     document.getElementById('leaveTotal').textContent    = s.total + '일';
     document.getElementById('leaveUsed').textContent     = s.used + '일';
     const schedEl = document.getElementById('leaveScheduled');
@@ -22484,26 +22497,10 @@ if ('serviceWorker' in navigator) {
   //   여기서도 전체 휴가내역을 admin 권한으로 따로 불러와 똑같은 방식으로 합산한다.
   let _orgLeaves = [];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  function _orgIsDeductType(saveType) {
-    const s = String(saveType||'');
-    if (s.indexOf('건강검진') !== -1) return false;
-    if (s.indexOf('출산') !== -1) return false;
-    return true;
-  }
-  function _orgPastUsed(empId) {
-    const today = new Date().toISOString().slice(0,10);
-    return _orgLeaves
-      .filter(r => r.id === empId && r.status === '확정' && _orgIsDeductType(r.leaveType) && String(r.endDate||'') < today)
-      .reduce((s, r) => s + (parseFloat(r.days||0) || 0), 0);
-  }
-  // 앱에서 승인됐지만 아직 종료일이 안 지난(=아직 안 쓴) 확정 휴가 — "사용예정".
+  function _orgPastUsed(empId) { return window._calcLeaveUsage(_orgLeaves, empId).pastUsed; }
+  // 앱에서 승인됐지만 아직 날짜가 안 지난(=아직 안 쓴) 확정 휴가 — "사용예정".
   // 잔여 계산에는 안 넣지만(휴가신청 개인화면과 동일 기준), 연차 점검 시 한눈에 보이게 표시용으로 제공.
-  function _orgScheduled(empId) {
-    const today = new Date().toISOString().slice(0,10);
-    return _orgLeaves
-      .filter(r => r.id === empId && r.status === '확정' && _orgIsDeductType(r.leaveType) && String(r.endDate||'') >= today)
-      .reduce((s, r) => s + (parseFloat(r.days||0) || 0), 0);
-  }
+  function _orgScheduled(empId) { return window._calcLeaveUsage(_orgLeaves, empId).scheduled; }
   // ★ 직원정보 수정 모달의 "사용 연차" 계산 표시(9215번째 줄 근처)도 이 연차현황 카드와
   //   같은 방식(usedLeave 수동값 + 앱에서 승인된 지난 휴가)으로 "잔여"를 보여줘야 하는데,
   //   그쪽은 별개 클로저라 _orgLeaves/_orgPastUsed에 직접 접근을 못 해서 window에 노출한다.
